@@ -98,9 +98,17 @@ function run_experiment() {
 
 
 
-n=${1:-10}
+#n=${1:-10}
 echo "firecracker creation and deletion latency test: $n repetitions"
 echo ""
 printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait dc_del stor_del
 printf "|------|----------|----------|----------|----------|----------|----------|-|\n"
 run_experiment ${n}
+
+run_experiment 10
+run_experiment 30
+run_experiment 100
+run_experiment 300
+run_experiment 1000
+run_experiment 3000
+run_experiment 9000

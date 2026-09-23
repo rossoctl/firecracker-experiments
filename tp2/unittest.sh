@@ -11,7 +11,7 @@ fi
 . ${WORKDIR}/tp2.sh
 
 fc_tp2_destroy
-fc_tp2_setup ${WORKDIR}/../data
+fc_tp2_setup ${WORKDIR}/../snapshots
 
 
 for t in `seq 1 5`

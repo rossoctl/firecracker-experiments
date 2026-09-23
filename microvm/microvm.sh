@@ -130,9 +130,9 @@ function fc_microvm_destroy() {
     local fc_fifo1=${fc_dir}/firecracker.fifo1
     local fc_uptimepid=${fc_dir}/uptime.pid
 
-    kill -9 $(cat ${fc_pid}) > /dev/null 2>&1
-    wait $(cat ${fc_pid}) > /dev/null 2>&1
-    kill -9 $(cat ${fc_uptimepid}) > /dev/null 2>&1
+    kill $(cat ${fc_pid}) > /dev/null 2>&1
+    wait $(cat ${fc_pid}) || true
+#    kill -9 $(cat ${fc_uptimepid}) > /dev/null 2>&1
     rm -f ${fc_fifo0}
     rm -f ${fc_fifo1}
     rm -f ${fc_socket}

@@ -53,18 +53,18 @@ function fc_tp2_destroy() {
     # remove all thin devices
     for device in $(sudo dmsetup status --target thin | grep ^fc-tp2 | awk '{ print $1 }' | sed "s/:$//")
     do
-        sudo dmsetup remove ${device} > /dev/null 2>&1
+        sudo dmsetup remove ${device} > /dev/null 2>&1 || true
     done
     
     # assume all other snapshots are taken care of
-    sudo dmsetup remove fc-tp2-base-rootfs > /dev/null 2>&1
+    sudo dmsetup remove fc-tp2-base-rootfs > /dev/null 2>&1 || true
 
     # delete pool
-    sudo dmsetup remove fc-tp2 > /dev/null 2>&1
+    sudo dmsetup remove fc-tp2 > /dev/null 2>&1 || true
 
     # delete loop devices
-    sudo losetup | grep "fc-tp2-data.img" | awk '{ print $1 }' | xargs sudo losetup -d > /dev/null 2>&1
-    sudo losetup | grep "fc-tp2-meta.img" | awk '{ print $1 }' | xargs sudo losetup -d > /dev/null 2>&1
+    (sudo losetup | grep "fc-tp2-data.img" | awk '{ print $1 }' | xargs sudo losetup -d > /dev/null 2>&1) || true
+    (sudo losetup | grep "fc-tp2-meta.img" | awk '{ print $1 }' | xargs sudo losetup -d > /dev/null 2>&1) || true
 }
 
 # #######################################
