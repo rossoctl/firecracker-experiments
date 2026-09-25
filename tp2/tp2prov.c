@@ -12,9 +12,9 @@
 #define VOLID_MAX 9999
 
 #define ROOTFS_SECTORS  (5ULL * 1024 * 1024 * 2)
-#define POOL_NAME       "fc-tp2"
 
 static unsigned int dm_major;
+static const char *pool_name = NULL;
 
 static int get_dm_major(void)
 {
@@ -40,84 +40,116 @@ static int get_dm_major(void)
 int fc_tp2_provision(int fc_volid)
 {
 	unsigned int minor = fc_volid + 100;
-	char snap_name[64];
+	char snap_name[128];
 	char msg[128];
-	char params[128];
+	char params[256];
 	char dev_path[64];
 	struct dm_task *dmt;
 	struct group *grp;
 	uint32_t cookie = 0;
+	int rc;
 
 	/* send "create_snap <fc_volid> 0" to the pool */
 	snprintf(msg, sizeof(msg), "create_snap %d 0", fc_volid);
 
 	dmt = dm_task_create(DM_DEVICE_TARGET_MSG);
 	if (!dmt)
-		return -1;
-	if (!dm_task_set_name(dmt, POOL_NAME) ||
+		return -11;
+	if (!dm_task_set_name(dmt, pool_name) ||
 	    !dm_task_set_sector(dmt, 0) ||
 	    !dm_task_set_message(dmt, msg) ||
 	    !dm_task_run(dmt)) {
 		dm_task_destroy(dmt);
-		return -1;
+		return -12;
 	}
 	dm_task_destroy(dmt);
 
 	/* create and activate the thin snapshot device */
-	snprintf(snap_name, sizeof(snap_name), "fc-tp2-snap-%d", fc_volid);
-	snprintf(params, sizeof(params), "/dev/mapper/" POOL_NAME " %d", fc_volid);
+	snprintf(snap_name, sizeof(snap_name), "%s-snap-%d", pool_name, fc_volid);
+	snprintf(params, sizeof(params), "/dev/mapper/%s %d", pool_name, fc_volid);
 
 	dmt = dm_task_create(DM_DEVICE_CREATE);
 	if (!dmt)
-		return -1;
-	if (!dm_task_set_name(dmt, snap_name) ||
-	    !dm_task_set_major(dmt, dm_major) ||
-	    !dm_task_set_minor(dmt, minor) ||
-	    !dm_task_add_target(dmt, 0, ROOTFS_SECTORS, "thin", params) ||
-	    !dm_task_set_cookie(dmt, &cookie,
-		DM_UDEV_DISABLE_DM_RULES_FLAG |
-		DM_UDEV_DISABLE_SUBSYSTEM_RULES_FLAG) ||
-	    !dm_task_run(dmt)) {
-		dm_task_destroy(dmt);
-		return -1;
-	}
-	dm_udev_wait(cookie);
+		return -13;
+
+	rc = dm_task_set_name(dmt, snap_name) &&
+	     dm_task_set_major(dmt, dm_major) &&
+	     dm_task_set_minor(dmt, minor) &&
+	     dm_task_add_target(dmt, 0, ROOTFS_SECTORS, "thin", params) &&
+	     dm_task_set_cookie(dmt, &cookie, 0) &&
+	     dm_task_run(dmt);
+
+	if (cookie)
+		dm_udev_wait(cookie);
 	dm_task_destroy(dmt);
 
-	/* chown /dev/dm-<minor> to root:kvm, chmod 0660 */
+	if (!rc)
+		return -14;
+
+	/* udev is done — device node exists with udev's defaults; fix ownership */
 	snprintf(dev_path, sizeof(dev_path), "/dev/dm-%u", minor);
 	grp = getgrnam("kvm");
-	if (grp) {
-		chown(dev_path, 0, grp->gr_gid);
-		chmod(dev_path, 0660);
-	}
+	if (!grp) return -15;
+	if (chown(dev_path, 0, grp->gr_gid) != 0) return -16;
+	if (chmod(dev_path, 0660) != 0) return -17;
 
 	return 0;
 }
 
+/* Wait until the dm device has no openers, up to timeout_ms. */
+static int wait_for_close(const char *dm_name, int timeout_ms)
+{
+	struct dm_task *dmt;
+	struct dm_info info;
+
+	for (int i = 0; i < timeout_ms; i++) {
+		dmt = dm_task_create(DM_DEVICE_INFO);
+		if (!dmt)
+			return -1;
+		if (!dm_task_set_name(dmt, dm_name) ||
+		    !dm_task_run(dmt) ||
+		    !dm_task_get_info(dmt, &info)) {
+			dm_task_destroy(dmt);
+			return -1;
+		}
+		dm_task_destroy(dmt);
+
+		if (info.open_count == 0)
+			return 0;
+		usleep(1000);
+	}
+	return -1;
+}
+
 int fc_tp2_deprovision(int fc_volid)
 {
-	char snap_name[64];
+	char snap_name[128];
 	struct dm_task *dmt;
-	uint32_t cookie = 0;
 	char msg[128];
+	uint32_t cookie = 0;
+	int rc;
 
-  /* delete the snapshot */
-	snprintf(snap_name, sizeof(snap_name), "fc-tp2-snap-%d", fc_volid);
+	snprintf(snap_name, sizeof(snap_name), "%s-snap-%d", pool_name, fc_volid);
 
+	/* wait for all openers (firecracker, etc.) to close the device */
+	if (wait_for_close(snap_name, 5000) != 0)
+		return -2;
+
+	/* delete the snapshot */
 	dmt = dm_task_create(DM_DEVICE_REMOVE);
 	if (!dmt)
 		return -1;
-	if (!dm_task_set_name(dmt, snap_name) ||
-	    !dm_task_set_cookie(dmt, &cookie,
-		DM_UDEV_DISABLE_DM_RULES_FLAG |
-		DM_UDEV_DISABLE_SUBSYSTEM_RULES_FLAG) ||
-	    !dm_task_run(dmt)) {
-		dm_task_destroy(dmt);
-		return -1;
-	}
-  //	dm_udev_wait(cookie);
+
+	rc = dm_task_set_name(dmt, snap_name) &&
+	     dm_task_set_cookie(dmt, &cookie, 0) &&
+	     dm_task_run(dmt);
+
+	if (cookie)
+		dm_udev_wait(cookie);
 	dm_task_destroy(dmt);
+
+	if (!rc)
+		return -1;
 
 	/* send "delete <fc_volid>" to the pool */
 	snprintf(msg, sizeof(msg), "delete %d", fc_volid);
@@ -125,7 +157,7 @@ int fc_tp2_deprovision(int fc_volid)
 	dmt = dm_task_create(DM_DEVICE_TARGET_MSG);
 	if (!dmt)
 		return -1;
-	if (!dm_task_set_name(dmt, POOL_NAME) ||
+	if (!dm_task_set_name(dmt, pool_name) ||
 	    !dm_task_set_sector(dmt, 0) ||
 	    !dm_task_set_message(dmt, msg) ||
 	    !dm_task_run(dmt)) {
@@ -134,11 +166,12 @@ int fc_tp2_deprovision(int fc_volid)
 	}
 	dm_task_destroy(dmt);
 
-
-
-
-  
 	return 0;
+}
+
+static void usage(const char *prog)
+{
+	fprintf(stderr, "usage: %s -p <pool_name> [-d] <volid>\n", prog);
 }
 
 int main(int argc, char *argv[])
@@ -147,6 +180,8 @@ int main(int argc, char *argv[])
 	int deprov = 0;
 	char *endp;
 	long val;
+	int err;
+	int opt;
 
 	/* suid-root: escalate real uid/gid so dm ioctls and chown work */
 	if (setgid(0) < 0 || setuid(0) < 0) {
@@ -158,22 +193,32 @@ int main(int argc, char *argv[])
 	/* sanitize environment — prevent LD_PRELOAD / libdevmapper overrides */
 	clearenv();
 
-	if (argc < 2 || argc > 3) {
-		fprintf(stderr, "usage: %s [-d] <volid>\n", argv[0]);
+	while ((opt = getopt(argc, argv, "dp:")) != -1) {
+		switch (opt) {
+		case 'd':
+			deprov = 1;
+			break;
+		case 'p':
+			pool_name = optarg;
+			break;
+		default:
+			usage(argv[0]);
+			return 1;
+		}
+	}
+
+	if (!pool_name) {
+		fprintf(stderr, "%s: -p <pool_name> is required\n", argv[0]);
+		usage(argv[0]);
 		return 1;
 	}
 
-	if (argc == 3) {
-		if (strcmp(argv[1], "-d") != 0) {
-			fprintf(stderr, "usage: %s [-d] <volid>\n", argv[0]);
-			return 1;
-		}
-		deprov = 1;
-		val = strtol(argv[2], &endp, 10);
-	} else {
-		val = strtol(argv[1], &endp, 10);
+	if (optind != argc - 1) {
+		usage(argv[0]);
+		return 1;
 	}
 
+	val = strtol(argv[optind], &endp, 10);
 	if (*endp != '\0' || val < VOLID_MIN || val > VOLID_MAX) {
 		fprintf(stderr, "volid must be an integer in [%d, %d]\n",
 			VOLID_MIN, VOLID_MAX);
@@ -189,13 +234,13 @@ int main(int argc, char *argv[])
 	dm_major = maj;
 
 	if (deprov) {
-		if (fc_tp2_deprovision(volid) < 0) {
-			fprintf(stderr, "deprovision %d failed\n", volid);
+		if ((err=fc_tp2_deprovision(volid)) < 0) {
+			fprintf(stderr, "deprovision %d failed (exitcode %d)\n", volid, err);
 			return 1;
 		}
 	} else {
-		if (fc_tp2_provision(volid) < 0) {
-			fprintf(stderr, "provision %d failed\n", volid);
+		if ((err=fc_tp2_provision(volid)) < 0) {
+			fprintf(stderr, "provision %d failed (exit code %d)\n", volid, err);
 			return 1;
 		}
 	}

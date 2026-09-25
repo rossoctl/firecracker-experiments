@@ -138,7 +138,7 @@ function poisson_delay() {
 # ───────────────────────────────────────────────────────────
 
 function do_initialize() {
-    fc_tp2_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
+    fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
     return 0
 }
 
@@ -148,7 +148,7 @@ function do_arrival() {
     local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
     local fc_thinvolume=/dev/dm-$((vmno+100))
 #    echo "Provisioning $vmno"
-    fc_tp2_provision ${fc_dir} ${vmno}
+    fc_disk_provision ${fc_dir} ${vmno}
     fc_microvm_create ${fc_dir}
     fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume}
 }
@@ -159,11 +159,11 @@ function do_departure() {
 #    echo "Deprovisioning $vmno"
     fc_microvm_wait ${fc_dir}
     fc_microvm_destroy ${fc_dir}
-    fc_tp2_deprovision ${vmno}
+    fc_disk_deprovision ${vmno}
 }
 
 function do_finalize() {
-    fc_tp2_destroy ${SNAPSHOTDIR}
+    fc_disk_destroy ${SNAPSHOTDIR}
     rm -rf ${SNAPSHOTDIR}/temp-*
     return 0
 }

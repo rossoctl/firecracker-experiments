@@ -11,4 +11,4 @@ fi
 . ${WORKDIR}/tp2.sh
 
 SNAPSHOTDIR=${WORKDIR}/../snapshots
-fc_tp2_destroy ${SNAPSHOTDIR}
+fc_disk_destroy ${SNAPSHOTDIR}

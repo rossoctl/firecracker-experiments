@@ -21,14 +21,14 @@ function run_experiment() {
     local n=${1:-10}
 
     # initialize snapshotting system
-    fc_tp2_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
+    fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
 
     # create snapshot images (to be replaced by thin pools)
     local start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
     do
         local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-        fc_tp2_provision ${fc_dir} ${vmno}
+        fc_disk_provision ${fc_dir} ${vmno}
     done
     local end_time=$(date +%s%N)
     local storage_provision=$(((end_time-start_time)/n/1000))
@@ -79,13 +79,13 @@ function run_experiment() {
     local start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
     do
-        fc_tp2_deprovision ${vmno}
+        fc_disk_deprovision ${vmno}
     done    
     local end_time=$(date +%s%N)
     local storage_destroy=$(((end_time-start_time)/n/1000))
 
     # final cleanup
-    fc_tp2_destroy ${SNAPSHOTDIR}
+    fc_disk_destroy ${SNAPSHOTDIR}
     for vmno in `seq 1 ${n}`
     do
         local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
@@ -96,19 +96,12 @@ function run_experiment() {
     
 }
 
-
-
-#n=${1:-10}
 echo "firecracker creation and deletion latency test: $n repetitions"
 echo ""
 printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait dc_del stor_del
 printf "|------|----------|----------|----------|----------|----------|----------|-|\n"
-run_experiment ${n}
-
-run_experiment 10
-run_experiment 30
-run_experiment 100
-run_experiment 300
-run_experiment 1000
-run_experiment 3000
-run_experiment 9000
+for n in 10 30 90
+#for n in 1000 3000 9000
+do
+    run_experiment ${n}
+done

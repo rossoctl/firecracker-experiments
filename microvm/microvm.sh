@@ -97,14 +97,14 @@ function fc_microvm_mksnapshot() {
 # #######################################
 
 function fc_microvm_create() {
-    local fc_dir=${1}    
-    local fc_socket=${fc_dir}/firecracker.sock
-    local fc_pid=${fc_dir}/firecracker.pid
-    local fc_fifo0=${fc_dir}/firecracker.fifo0
-    local fc_fifo1=${fc_dir}/firecracker.fifo1
-    local fc_uptimepid=${fc_dir}/uptime.pid
+    local fc_vmdir=${1}
+    local fc_socket=${fc_vmdir}/firecracker.sock
+    local fc_pid=${fc_vmdir}/firecracker.pid
+    local fc_fifo0=${fc_vmdir}/firecracker.fifo0
+    local fc_fifo1=${fc_vmdir}/firecracker.fifo1
+    local fc_uptimepid=${fc_vmdir}/uptime.pid
 
-    mkdir -p ${fc_dir}
+    mkdir -p ${fc_vmdir}
     rm -f ${fc_socket}
     rm -f ${fc_fifo0}
     rm -f ${fc_fifo1}
@@ -123,16 +123,21 @@ function fc_microvm_create() {
 # #######################################
 
 function fc_microvm_destroy() {
-    local fc_dir=${1}    
-    local fc_socket=${fc_dir}/firecracker.sock
-    local fc_pid=${fc_dir}/firecracker.pid
-    local fc_fifo0=${fc_dir}/firecracker.fifo0
-    local fc_fifo1=${fc_dir}/firecracker.fifo1
-    local fc_uptimepid=${fc_dir}/uptime.pid
+    local fc_vmdir=${1}    
+    local fc_socket=${fc_vmdir}/firecracker.sock
+    local fc_pid=${fc_vmdir}/firecracker.pid
+    local fc_fifo0=${fc_vmdir}/firecracker.fifo0
+    local fc_fifo1=${fc_vmdir}/firecracker.fifo1
+    local fc_uptimepid=${fc_vmdir}/uptime.pid
 
-    kill $(cat ${fc_pid}) > /dev/null 2>&1
-    wait $(cat ${fc_pid}) || true
-#    kill -9 $(cat ${fc_uptimepid}) > /dev/null 2>&1
+
+    curl -s --unix-socket "${fc_socket}" -X PUT "http://localhost/actions" \
+         -H "Content-Type: application/json" \
+         -d '{"action_type": "SendCtrlAltDel"}'
+    wait $(cat ${fc_pid})
+
+    
+    kill -9 $(cat ${fc_uptimepid}) > /dev/null 2>&1
     rm -f ${fc_fifo0}
     rm -f ${fc_fifo1}
     rm -f ${fc_socket}
@@ -143,11 +148,11 @@ function fc_microvm_destroy() {
 # #######################################
 
 function fc_microvm_resume() {
-    local fc_dir=${1}
+    local fc_vmdir=${1}
     local fc_snapshot_file=${2}
     local fc_snapshot_mem=${3}
     local fc_rootdisk=${4}
-    local fc_socket=${fc_dir}/firecracker.sock
+    local fc_socket=${fc_vmdir}/firecracker.sock
 
     curl -s --unix-socket "$fc_socket" -X PUT "http://localhost/snapshot/load" \
          -H "Content-Type: application/json" \
@@ -175,7 +180,7 @@ function fc_microvm_resume() {
 # #######################################
 
 function fc_microvm_wait() {
-    local fc_dir=${1}
-    local fc_uptimepid=${fc_dir}/uptime.pid
+    local fc_vmdir=${1}
+    local fc_uptimepid=${fc_vmdir}/uptime.pid
     wait $(cat ${fc_uptimepid})
 }
