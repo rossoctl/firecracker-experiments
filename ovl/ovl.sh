@@ -87,7 +87,8 @@ function fc_disk_provision() {
 }
 
 function fc_disk_deprovision() {
-    local fc_volid=${1}
+    local fc_dir=${1}
+    local fc_volid=${2}
     local snap_name=${FC_DISK_POOL}-snap-${fc_volid}
 
     # grab the CoW loop device from the dm table before removing the device

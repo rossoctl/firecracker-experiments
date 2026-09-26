@@ -76,12 +76,13 @@ Create a thin snapshot of the base rootfs for one VM.
 
 ---
 
-### `fc_disk_deprovision <volid>`
+### `fc_disk_deprovision <fc_dir> <volid>`
 
 Tear down a single snapshot.
 
 | Parameter | Description |
 |---|---|
+| `fc_dir` | Per-VM working directory (unused by tp2, used by other backends) |
 | `volid` | The volume to destroy (same integer passed to provision) |
 
 **What it does:** Calls `tp2prov -p $POOL -d <volid>`, which:
@@ -224,7 +225,7 @@ fc_microvm_create  <fc_dir>                          # start firecracker process
 fc_microvm_resume  <fc_dir> <snap> <mem> /dev/dm-<volid+100>  # load + resume
 fc_microvm_wait    <fc_dir>                          # wait for workload completion
 fc_microvm_destroy <fc_dir>                          # kill VM, clean up fifos
-fc_disk_deprovision <volid>                           # remove snapshot + dm device
+fc_disk_deprovision <fc_dir> <volid>                  # remove snapshot + dm device
 
 fc_disk_destroy <snapshotdir>                         # once at end, tears down pool
 ```
@@ -277,11 +278,12 @@ and creates a dm-snapshot device combining the golden image with the CoW
 store. The device node is `/dev/dm-<volid+100>`, owned by `root:kvm` mode
 `0660`.
 
-### `fc_disk_deprovision <volid>`
+### `fc_disk_deprovision <fc_dir> <volid>`
 
 Reads the dm table to find the backing loop device, removes the dm-snapshot
-device, then detaches the loop. Does not delete the CoW file (cleanup is
-the caller's responsibility via `rm -rf` of the fc_dir).
+device, then detaches the loop. `fc_dir` is accepted for API symmetry but
+unused by this backend. Does not delete the CoW file (cleanup is the
+caller's responsibility via `rm -rf` of the fc_dir).
 
 ### `fc_disk_destroy [<snapshotdir>]`
 

@@ -109,12 +109,14 @@ function fc_disk_provision_opt() {
 # #######################################
 
 function fc_disk_deprovision_old() {
-    local fc_volid=${1}
+    local fc_dir=${1}
+    local fc_volid=${2}
     sudo dmsetup remove --noudevsync ${FC_DISK_POOL}-snap-${fc_volid}
     sudo dmsetup message /dev/mapper/${FC_DISK_POOL} 0 "delete ${fc_volid}"
 }
 
 function fc_disk_deprovision() {
-    tp2prov -p ${FC_DISK_POOL} -d ${1}
-#    while ! tp2prov -p ${FC_DISK_POOL} -d ${1} ; do true; done
+    local fc_dir=${1}
+    local fc_volid=${2}
+    tp2prov -p ${FC_DISK_POOL} -d ${fc_volid}
 }

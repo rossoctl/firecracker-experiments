@@ -111,7 +111,8 @@ function run_experiment() {
     local start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
     do
-        fc_disk_deprovision ${vmno}
+        local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
+        fc_disk_deprovision ${fc_dir} ${vmno}
     done
     local end_time=$(date +%s%N)
     local storage_destroy=$(((end_time-start_time)/n/1000))

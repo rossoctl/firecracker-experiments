@@ -1,14 +1,17 @@
 #!/bin/bash
 
-# Concurrency test: measure microVM creation latency as a function of
-# concurrency (how many create operations are in flight simultaneously).
+# Concurrency test: measure microVM lifecycle latency as a function of
+# concurrency (how many operations are in flight simultaneously).
 #
-# For each concurrency level C, we launch C subprocesses in parallel,
-# each creating one microVM. We measure wall-clock time for the entire
-# batch and per-VM latencies. After measurement, all VMs are cleaned up.
+# For each concurrency level C, we launch C slot workers in parallel.
+# Each worker runs the full VM lifecycle sequentially for its VMs:
+#   provision → create → resume → wait → destroy → deprovision
+# All phases run within the same subprocess so that fc_microvm_wait
+# can block on the sed child it spawned during fc_microvm_create.
 #
-# The primary output is a CSV with per-VM latencies tagged by concurrency
-# level, plus a summary showing average achievable throughput (VMs/sec).
+# Latencies are split into four phases (storage provision, VM create+resume,
+# VM wait+destroy, storage deprovision) and recorded per-VM in the data CSV.
+# The summary CSV has per-concurrency-level means plus throughput.
 
 #set -euo pipefail
 
@@ -45,24 +48,16 @@ DATAFILE=${DATAFILE:-${RESULTSDIR}/concurrencytest_${RUNDATE}_data.csv}
 SUMMARYFILE=${SUMMARYFILE:-${RESULTSDIR}/concurrencytest_${RUNDATE}_summary.csv}
 
 # ───────────────────────────────────────────────────────────
-# USER-SUPPLIED FUNCTIONS (stubs — fill these in)
-#
-# do_arrival <process_number>
-#   Called to create microVM <process_number>.
-#   Must return 0 on success.
-#
-# do_departure <process_number>
-#   Called to tear down microVM <process_number>.
-#   Must return 0 on success.
-# ───────────────────────────────────────────────────────────
-
-# ───────────────────────────────────────────────────────────
-# Per-slot worker: create N VMs sequentially and record each latency
+# Per-slot worker: full VM lifecycle per VM within this subshell.
 #   Arguments: <slot> <conc> <n> <results_dir>
 #   VM numbers: slot*n+1 .. slot*n+n  (0-based slot)
-# This runs as a subprocess. Writes one latency file per VM.
 #
-# Each .lat file contains: stor_prov_us,vm_create_us,total_us
+# Each VM goes through: provision → create → resume → wait →
+# destroy → deprovision, all within this subprocess so that
+# fc_microvm_wait can actually wait on the sed child it spawned.
+#
+# Each .lat file contains:
+#   stor_prov_us,vm_create_us,vm_destroy_us,stor_deprov_us
 # ───────────────────────────────────────────────────────────
 
 function slot_worker() {
@@ -76,29 +71,42 @@ function slot_worker() {
         local vmno=$(( base_vmno + i ))
         local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
         local fc_thinvolume=/dev/dm-$((vmno+100))
-        local t0 t1 t2 t3
 
-        # phase 1: storage provision
-        t0=$(date +%s%N)
+        # arrival: storage provision
+        local t0=$(date +%s%N)
         fc_disk_provision ${fc_dir} ${vmno}
-        t1=$(date +%s%N)
+        local t1=$(date +%s%N)
 
-        # phase 2: VM create + resume
+        # arrival: VM create + resume
         fc_microvm_create ${fc_dir}
         fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume}
-        t2=$(date +%s%N)
+        local t2=$(date +%s%N)
+
+        # wait for VM workload to complete (blocks on sed child)
+        fc_microvm_wait ${fc_dir}
+
+        # departure: VM destroy
+        local t3=$(date +%s%N)
+        fc_microvm_destroy ${fc_dir}
+        local t4=$(date +%s%N)
+
+        # departure: storage deprovision
+        fc_disk_deprovision ${fc_dir} ${vmno}
+        local t5=$(date +%s%N)
 
         local stor_prov_us=$(( (t1 - t0) / 1000 ))
         local vm_create_us=$(( (t2 - t1) / 1000 ))
-        local total_us=$(( (t2 - t0) / 1000 ))
-        echo "${stor_prov_us},${vm_create_us},${total_us}" > "${results_dir}/${vmno}.lat"
+        local vm_destroy_us=$(( (t4 - t3) / 1000 ))
+        local stor_deprov_us=$(( (t5 - t4) / 1000 ))
+        echo "${stor_prov_us},${vm_create_us},${vm_destroy_us},${stor_deprov_us}" > "${results_dir}/${vmno}.lat"
     done
 }
 
 # ───────────────────────────────────────────────────────────
 # Run one concurrency level
-#   Launches $conc VMs in parallel, measures total wall time
-#   and individual latencies, then cleans up all VMs.
+#   Launches $conc slot workers in parallel, each running the
+#   full arrive-wait-depart cycle for its VMs. Collects per-VM
+#   phase timings after all workers finish.
 # ───────────────────────────────────────────────────────────
 
 function run_concurrency_level() {
@@ -109,7 +117,6 @@ function run_concurrency_level() {
     results_dir=$(mktemp -d /tmp/concurrencytest.XXXXXX)
     echo "  concurrency=${conc}: ${conc} slots x ${n} VMs = ${total_vms} VMs total..."
 
-    # Launch all slot workers simultaneously
     local batch_t0 batch_t1 batch_wall_us
     batch_t0=$(date +%s%N)
 
@@ -119,7 +126,6 @@ function run_concurrency_level() {
         pids+=($!)
     done
 
-    # Wait for all workers
     local failures=0
     for pid in "${pids[@]}"; do
         if ! wait "$pid"; then
@@ -130,24 +136,36 @@ function run_concurrency_level() {
     batch_t1=$(date +%s%N)
     batch_wall_us=$(( (batch_t1 - batch_t0) / 1000 ))
 
-    # Collect per-VM arrival latencies (stor_prov, vm_create, total)
-    local total_stor_prov=0 total_vm_create=0 total_lat=0
+    # Collect per-VM phase latencies from .lat files
+    local total_stor_prov=0 total_vm_create=0
+    local total_vm_destroy=0 total_stor_deprov=0
     local count=0
     for (( vmno = 1; vmno <= total_vms; vmno++ )); do
         local latfile="${results_dir}/${vmno}.lat"
         if [[ -f "$latfile" ]]; then
-            IFS=',' read -r stor_prov vm_create total < "$latfile"
+            IFS=',' read -r stor_prov vm_create vm_destroy stor_deprov < "$latfile"
             echo "${conc},${vmno},arrival,stor_prov,${stor_prov}" >> "${DATAFILE}"
             echo "${conc},${vmno},arrival,vm_create,${vm_create}" >> "${DATAFILE}"
-            echo "${conc},${vmno},arrival,total,${total}" >> "${DATAFILE}"
+            echo "${conc},${vmno},departure,vm_destroy,${vm_destroy}" >> "${DATAFILE}"
+            echo "${conc},${vmno},departure,stor_deprov,${stor_deprov}" >> "${DATAFILE}"
             total_stor_prov=$((total_stor_prov + stor_prov))
             total_vm_create=$((total_vm_create + vm_create))
-            total_lat=$((total_lat + total))
+            total_vm_destroy=$((total_vm_destroy + vm_destroy))
+            total_stor_deprov=$((total_stor_deprov + stor_deprov))
             ((count++)) || true
         fi
     done
 
-    # Throughput: VMs created per second (based on wall-clock for entire batch)
+    local mean_stor_prov=0 mean_vm_create=0 mean_total=0
+    local mean_vm_destroy=0 mean_stor_deprov=0
+    if (( count > 0 )); then
+        mean_stor_prov=$((total_stor_prov / count))
+        mean_vm_create=$((total_vm_create / count))
+        mean_total=$((mean_stor_prov + mean_vm_create))
+        mean_vm_destroy=$((total_vm_destroy / count))
+        mean_stor_deprov=$((total_stor_deprov / count))
+    fi
+
     local throughput
     if (( batch_wall_us > 0 )); then
         throughput=$(awk "BEGIN { printf \"%.2f\", ${count} / (${batch_wall_us} / 1000000.0) }")
@@ -155,44 +173,11 @@ function run_concurrency_level() {
         throughput="inf"
     fi
 
-    local mean_stor_prov=0 mean_vm_create=0 mean_lat=0
-    if (( count > 0 )); then
-        mean_stor_prov=$((total_stor_prov / count))
-        mean_vm_create=$((total_vm_create / count))
-        mean_lat=$((total_lat / count))
-    fi
+    printf "  concurrency=%d: %d/%d ok, wall=%d us, arrive: sp=%d vc=%d, depart: vd=%d sd=%d us, %s VMs/sec\n" \
+        "$conc" "$count" "$total_vms" "$batch_wall_us" \
+        "$mean_stor_prov" "$mean_vm_create" "$mean_vm_destroy" "$mean_stor_deprov" "$throughput"
 
-    printf "  concurrency=%d: %d/%d succeeded, wall=%d us, mean: stor_prov=%d vm_create=%d total=%d us, throughput=%s VMs/sec\n" \
-        "$conc" "$count" "$total_vms" "$batch_wall_us" "$mean_stor_prov" "$mean_vm_create" "$mean_lat" "$throughput"
-
-    # ── Cleanup: tear down all VMs, timing departure phases ──
-    echo "  concurrency=${conc}: cleaning up..."
-    local total_vm_destroy=0 total_stor_deprov=0 dep_count=0
-    for (( vmno = 1; vmno <= total_vms; vmno++ )); do
-        local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-        local t0 t1 t2
-        t0=$(date +%s%N)
-        fc_microvm_wait ${fc_dir} 2>/dev/null || true
-        fc_microvm_destroy ${fc_dir} 2>/dev/null || true
-        t1=$(date +%s%N)
-        fc_disk_deprovision ${vmno} 2>/dev/null || true
-        t2=$(date +%s%N)
-        local vm_destroy_us=$(( (t1 - t0) / 1000 ))
-        local stor_deprov_us=$(( (t2 - t1) / 1000 ))
-        echo "${conc},${vmno},departure,vm_destroy,${vm_destroy_us}" >> "${DATAFILE}"
-        echo "${conc},${vmno},departure,stor_deprov,${stor_deprov_us}" >> "${DATAFILE}"
-        total_vm_destroy=$((total_vm_destroy + vm_destroy_us))
-        total_stor_deprov=$((total_stor_deprov + stor_deprov_us))
-        ((dep_count++)) || true
-    done
-
-    local mean_vm_destroy=0 mean_stor_deprov=0
-    if (( dep_count > 0 )); then
-        mean_vm_destroy=$((total_vm_destroy / dep_count))
-        mean_stor_deprov=$((total_stor_deprov / dep_count))
-    fi
-
-    echo "${conc},${count},${failures},${batch_wall_us},${mean_stor_prov},${mean_vm_create},${mean_lat},${mean_vm_destroy},${mean_stor_deprov},${throughput}" >> "${SUMMARYFILE}"
+    echo "${conc},${count},${failures},${batch_wall_us},${mean_stor_prov},${mean_vm_create},${mean_total},${mean_vm_destroy},${mean_stor_deprov},${throughput}" >> "${SUMMARYFILE}"
 
     rm -rf "${results_dir}"
 }

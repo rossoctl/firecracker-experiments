@@ -163,7 +163,7 @@ function do_departure() {
 #    echo "Deprovisioning $vmno"
     fc_microvm_wait ${fc_dir}
     fc_microvm_destroy ${fc_dir}
-    fc_disk_deprovision ${vmno}
+    fc_disk_deprovision ${fc_dir} ${vmno}
 }
 
 function do_finalize() {

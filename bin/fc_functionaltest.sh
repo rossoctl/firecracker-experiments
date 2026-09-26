@@ -45,7 +45,7 @@ echo ">>>> Destroying microvm"
 fc_microvm_destroy ${fc_dir}
 
 echo ">>>> Destroying snapshot"
-fc_disk_deprovision ${vmno}
+fc_disk_deprovision ${fc_dir} ${vmno}
 
 echo ">>>> Cleaning up the overlay system"
 fc_disk_destroy ${SNAPSHOTDIR}
