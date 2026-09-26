@@ -13,6 +13,7 @@ FC_DISK_POOL=${FC_DISK_POOL:-fc-disk}
 function fc_disk_setup() {
     local snapshotdir=${1}
     local rootfsimg=${2:-${snapshotdir}/rootfs.ext4}
+    FC_DISK_SNAPSHOTDIR=${snapshotdir}
 
     # local decisions: total storage for thin pools
     local datasize=20G
@@ -74,7 +75,8 @@ function fc_disk_destroy() {
 # #######################################
 
 function fc_disk_provision() {
-    tp2prov -p ${FC_DISK_POOL} ${2}
+    local fc_volid=${1}
+    tp2prov -p ${FC_DISK_POOL} ${fc_volid}
 }
 
 export DM_MAJOR=$(grep device-mapper /proc/devices | awk '{print $1}')
@@ -109,14 +111,12 @@ function fc_disk_provision_opt() {
 # #######################################
 
 function fc_disk_deprovision_old() {
-    local fc_dir=${1}
-    local fc_volid=${2}
+    local fc_volid=${1}
     sudo dmsetup remove --noudevsync ${FC_DISK_POOL}-snap-${fc_volid}
     sudo dmsetup message /dev/mapper/${FC_DISK_POOL} 0 "delete ${fc_volid}"
 }
 
 function fc_disk_deprovision() {
-    local fc_dir=${1}
-    local fc_volid=${2}
+    local fc_volid=${1}
     tp2prov -p ${FC_DISK_POOL} -d ${fc_volid}
 }

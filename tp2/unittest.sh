@@ -17,7 +17,7 @@ fc_disk_setup ${WORKDIR}/../snapshots
 for t in `seq 1 5`
 do
     echo -n "Provision test $t: "
-    fc_disk_provision - 5
+    fc_disk_provision 5
     if test -b /dev/dm-105
     then
         echo "PASS"
@@ -26,7 +26,7 @@ do
     fi
     
     echo -n "Deprovision test $t: "
-    fc_disk_deprovision - 5
+    fc_disk_deprovision 5
     if test -b /dev/dm-105
     then
         echo "FAILED"
@@ -42,7 +42,7 @@ then
     start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
     do
-        fc_disk_provision - ${vmno}
+        fc_disk_provision ${vmno}
     done
     end_time=$(date +%s%N)
     storage_provision=$(((end_time-start_time)/n/1000))
@@ -52,7 +52,7 @@ then
     start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
     do
-        fc_disk_deprovision - ${vmno}
+        fc_disk_deprovision ${vmno}
     done    
     end_time=$(date +%s%N)
     storage_destroy=$(((end_time-start_time)/n/1000))

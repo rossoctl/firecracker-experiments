@@ -18,6 +18,7 @@ FC_OVL_COW_SIZE=1200M
 function fc_disk_setup() {
     local snapshotdir=${1}
     local rootfsimg=${2:-${snapshotdir}/rootfs.ext4}
+    FC_DISK_SNAPSHOTDIR=${snapshotdir}
     local golden=${FC_DISK_POOL}-base-rootfs
 
     if sudo dmsetup ls | grep -q "^${golden}\b"; then
@@ -48,18 +49,17 @@ function fc_disk_setup() {
 }
 
 function fc_disk_provision() {
-    local fc_dir=${1}
-    local fc_volid=${2}
+    local fc_volid=${1}
+    local fc_dir=${FC_DISK_SNAPSHOTDIR}/temp-${fc_volid}
     local MINOR=$((fc_volid + 100))
     local snap_name=${FC_DISK_POOL}-snap-${fc_volid}
     local golden=${FC_DISK_POOL}-base-rootfs
-    local snapshotdir=$(dirname ${fc_dir})
     local cow_img=${fc_dir}/overlay.ext4
 
     mkdir -p ${fc_dir}
 
     # read snapshot sector count saved by setup
-    local snap_sectors=$(cat ${snapshotdir}/.ovl_snap_sectors 2>/dev/null)
+    local snap_sectors=$(cat ${FC_DISK_SNAPSHOTDIR}/.ovl_snap_sectors 2>/dev/null)
     if [[ -z ${snap_sectors} ]]; then
         snap_sectors=$(sudo blockdev --getsz /dev/mapper/${golden})
     fi
@@ -87,8 +87,7 @@ function fc_disk_provision() {
 }
 
 function fc_disk_deprovision() {
-    local fc_dir=${1}
-    local fc_volid=${2}
+    local fc_volid=${1}
     local snap_name=${FC_DISK_POOL}-snap-${fc_volid}
 
     # grab the CoW loop device from the dm table before removing the device

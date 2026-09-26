@@ -60,7 +60,7 @@ function run_experiment() {
     for vmno in `seq 1 ${n}`
     do
         local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-        fc_disk_provision ${fc_dir} ${vmno}
+        fc_disk_provision ${vmno}
     done
     local end_time=$(date +%s%N)
     local storage_provision=$(((end_time-start_time)/n/1000))
@@ -112,7 +112,7 @@ function run_experiment() {
     for vmno in `seq 1 ${n}`
     do
         local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-        fc_disk_deprovision ${fc_dir} ${vmno}
+        fc_disk_deprovision ${vmno}
     done
     local end_time=$(date +%s%N)
     local storage_destroy=$(((end_time-start_time)/n/1000))

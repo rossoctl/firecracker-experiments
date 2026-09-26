@@ -11,17 +11,22 @@ fi
 . ${WORKDIR}/../tp2/tp2.sh
 . ${WORKDIR}/../microvm/microvm.sh
 
-export SNAPSHOTDIR=${WORKDIR}/../snapshots
+#. ${WORKDIR}/../qcow2/qcow2.sh
+#. ${WORKDIR}/../qemu/qemu.sh
+
+export SNAPSHOTDIR=$(realpath ${WORKDIR}/../snapshots)
 export BASEROOTIMG=${SNAPSHOTDIR}/rootfs.ext4
 export SNAPSHOT_FILE=${SNAPSHOTDIR}/snapshot_file.latest
 export SNAPSHOT_MEM=${SNAPSHOTDIR}/snapshot_mem.latest
 
-echo "Firecracker functional test with a single VM"
+echo "Functional test with a single VM"
 echo "========"
 
 echo ">>>> Cleaning up previous tp2 snapshots"
 killall -9 firecracker
 fc_disk_destroy ${SNAPSHOTDIR}
+
+set -x
 
 echo ">>>> Setting up snapshotting system"
 fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG} || exit 1
@@ -30,7 +35,7 @@ echo ">>>> Creating a snapshot for VM 1"
 vmno=1
 fc_dir=${SNAPSHOTDIR}/temp-${vmno}
 fc_thinvolume=/dev/dm-$((vmno+100))
-fc_disk_provision ${fc_dir} ${vmno} || exit 1
+fc_disk_provision ${vmno} || exit 1
 
 echo ">>>> Starting a microVM"
 fc_microvm_create ${fc_dir} || exit 1
@@ -45,7 +50,7 @@ echo ">>>> Destroying microvm"
 fc_microvm_destroy ${fc_dir}
 
 echo ">>>> Destroying snapshot"
-fc_disk_deprovision ${fc_dir} ${vmno}
+fc_disk_deprovision ${vmno}
 
 echo ">>>> Cleaning up the overlay system"
 fc_disk_destroy ${SNAPSHOTDIR}

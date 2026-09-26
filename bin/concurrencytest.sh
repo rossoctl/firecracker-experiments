@@ -74,7 +74,7 @@ function slot_worker() {
 
         # arrival: storage provision
         local t0=$(date +%s%N)
-        fc_disk_provision ${fc_dir} ${vmno}
+        fc_disk_provision ${vmno}
         local t1=$(date +%s%N)
 
         # arrival: VM create + resume
@@ -91,7 +91,7 @@ function slot_worker() {
         local t4=$(date +%s%N)
 
         # departure: storage deprovision
-        fc_disk_deprovision ${fc_dir} ${vmno}
+        fc_disk_deprovision ${vmno}
         local t5=$(date +%s%N)
 
         local stor_prov_us=$(( (t1 - t0) / 1000 ))

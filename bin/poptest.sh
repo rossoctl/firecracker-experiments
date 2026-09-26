@@ -152,7 +152,7 @@ function do_arrival() {
     local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
     local fc_thinvolume=/dev/dm-$((vmno+100))
 #    echo "Provisioning $vmno"
-    fc_disk_provision ${fc_dir} ${vmno}
+    fc_disk_provision ${vmno}
     fc_microvm_create ${fc_dir}
     fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume}
 }
@@ -163,7 +163,7 @@ function do_departure() {
 #    echo "Deprovisioning $vmno"
     fc_microvm_wait ${fc_dir}
     fc_microvm_destroy ${fc_dir}
-    fc_disk_deprovision ${fc_dir} ${vmno}
+    fc_disk_deprovision ${vmno}
 }
 
 function do_finalize() {

@@ -38,7 +38,8 @@ All functions use `FC_DISK_POOL` (set it before sourcing, or accept the default 
 ### `fc_disk_setup <snapshotdir> [<rootfs_img>]`
 
 Initialize the thin pool from scratch. Must be called once before any
-provisioning.
+provisioning. Stores `snapshotdir` in `FC_DISK_SNAPSHOTDIR` for use by
+`fc_disk_provision` and `fc_disk_deprovision`.
 
 | Parameter | Description |
 |---|---|
@@ -46,24 +47,25 @@ provisioning.
 | `rootfs_img` | Path to the golden rootfs ext4 image. Default: `<snapshotdir>/rootfs.ext4` |
 
 **What it does:**
-1. Creates sparse data (20 GB) and metadata (64 MB) backing files
-2. Attaches them as loop devices
-3. Creates the `$POOL` thin-pool via `dmsetup create`
-4. Creates thin device 0 in the pool (`create_thin 0`)
-5. Activates it as `$POOL-base-rootfs`
-6. `dd`s the golden rootfs onto it
+1. Sets `FC_DISK_SNAPSHOTDIR=${snapshotdir}`
+2. Creates sparse data (20 GB) and metadata (64 MB) backing files
+3. Attaches them as loop devices
+4. Creates the `$POOL` thin-pool via `dmsetup create`
+5. Creates thin device 0 in the pool (`create_thin 0`)
+6. Activates it as `$POOL-base-rootfs`
+7. `dd`s the golden rootfs onto it
 
 **Requires:** root (uses `sudo`)
 
 ---
 
-### `fc_disk_provision <fc_dir> <volid>`
+### `fc_disk_provision <volid>`
 
-Create a thin snapshot of the base rootfs for one VM.
+Create a thin snapshot of the base rootfs for one VM. The per-VM working
+directory is derived internally as `${FC_DISK_SNAPSHOTDIR}/temp-${volid}`.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory (used by microvm layer, not by tp2 itself) |
 | `volid` | Integer in [1, 9999]. Identifies this snapshot. |
 
 **What it does:** Calls `tp2prov -p $POOL <volid>` (the suid C binary), which:
@@ -76,13 +78,12 @@ Create a thin snapshot of the base rootfs for one VM.
 
 ---
 
-### `fc_disk_deprovision <fc_dir> <volid>`
+### `fc_disk_deprovision <volid>`
 
 Tear down a single snapshot.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory (unused by tp2, used by other backends) |
 | `volid` | The volume to destroy (same integer passed to provision) |
 
 **What it does:** Calls `tp2prov -p $POOL -d <volid>`, which:
@@ -217,15 +218,15 @@ clean up FIFOs and socket.
 ```
 export FC_DISK_POOL="my-pool"                         # set pool name
 
-fc_disk_setup  <snapshotdir> <rootfs_img>             # once, creates pool + base image
+fc_disk_setup  <snapshotdir> <rootfs_img>             # once, creates pool + base image + sets FC_DISK_SNAPSHOTDIR
 
-# per VM:
-fc_disk_provision   <fc_dir> <volid>                  # create thin snapshot
+# per VM (fc_dir = ${FC_DISK_SNAPSHOTDIR}/temp-${volid}, derived internally):
+fc_disk_provision   <volid>                           # create thin snapshot
 fc_microvm_create  <fc_dir>                          # start firecracker process
 fc_microvm_resume  <fc_dir> <snap> <mem> /dev/dm-<volid+100>  # load + resume
 fc_microvm_wait    <fc_dir>                          # wait for workload completion
 fc_microvm_destroy <fc_dir>                          # kill VM, clean up fifos
-fc_disk_deprovision <fc_dir> <volid>                  # remove snapshot + dm device
+fc_disk_deprovision <volid>                           # remove snapshot + dm device
 
 fc_disk_destroy <snapshotdir>                         # once at end, tears down pool
 ```
@@ -266,23 +267,23 @@ instead of `tp2/tp2.sh` with no other changes.
 
 ### `fc_disk_setup <snapshotdir> [<rootfs_img>]`
 
-Creates the golden image as a dm linear device backed by a read-only loop
-mount of the rootfs, with a small zero-sector pad. Idempotent — skips
-creation if the device already exists. Saves the total sector count to
-`<snapshotdir>/.ovl_snap_sectors` for use by provision.
+Sets `FC_DISK_SNAPSHOTDIR=${snapshotdir}`. Creates the golden image as a dm
+linear device backed by a read-only loop mount of the rootfs, with a small
+zero-sector pad. Idempotent — skips creation if the device already exists.
+Saves the total sector count to `<snapshotdir>/.ovl_snap_sectors` for use
+by provision.
 
-### `fc_disk_provision <fc_dir> <volid>`
+### `fc_disk_provision <volid>`
 
-Creates a raw CoW file (`<fc_dir>/overlay.ext4`), attaches it via losetup,
-and creates a dm-snapshot device combining the golden image with the CoW
-store. The device node is `/dev/dm-<volid+100>`, owned by `root:kvm` mode
-`0660`.
+Derives `fc_dir` as `${FC_DISK_SNAPSHOTDIR}/temp-${volid}`. Creates a raw
+CoW file (`<fc_dir>/overlay.ext4`), attaches it via losetup, and creates a
+dm-snapshot device combining the golden image with the CoW store. The device
+node is `/dev/dm-<volid+100>`, owned by `root:kvm` mode `0660`.
 
-### `fc_disk_deprovision <fc_dir> <volid>`
+### `fc_disk_deprovision <volid>`
 
 Reads the dm table to find the backing loop device, removes the dm-snapshot
-device, then detaches the loop. `fc_dir` is accepted for API symmetry but
-unused by this backend. Does not delete the CoW file (cleanup is the
+device, then detaches the loop. Does not delete the CoW file (cleanup is the
 caller's responsibility via `rm -rf` of the fc_dir).
 
 ### `fc_disk_destroy [<snapshotdir>]`
