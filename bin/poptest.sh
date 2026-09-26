@@ -36,12 +36,16 @@ export SNAPSHOT_MEM=${SNAPSHOTDIR}/snapshot_mem.latest
 # ───────────────────────────────────────────────────────────
 # Configuration (override via environment or command-line)
 # ───────────────────────────────────────────────────────────
+RESULTSDIR=${WORKDIR}/../results
+mkdir -p ${RESULTSDIR}
+RUNDATE=$(date +%Y%m%d-%H%M%S)
+
 MAX_PROCESSES=${MAX_PROCESSES:-5000}          # N: physical limit on processes
 ARRIVAL_RATE=${ARRIVAL_RATE:-2.0}            # λ_a: mean arrivals per second
 DEPARTURE_RATE=${DEPARTURE_RATE:-2.0}        # λ_d: mean departures per second
 DURATION=${DURATION:-60}                     # seconds to run the experiment
-DATAFILE=${DATAFILE:-poptest_data.csv}       # output CSV for latency data
-TIMESERIESFILE=${TIMESERIESFILE:-poptest_timeseries.csv}  # population + system metrics over time
+DATAFILE=${DATAFILE:-${RESULTSDIR}/poptest_${RUNDATE}_data.csv}
+TIMESERIESFILE=${TIMESERIESFILE:-${RESULTSDIR}/poptest_${RUNDATE}_timeseries.csv}
 SEED=${SEED:-$$}                             # RNG seed (PID by default)
 
 # ───────────────────────────────────────────────────────────
