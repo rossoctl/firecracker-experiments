@@ -30,24 +30,23 @@ set -x
 
 echo ">>>> Setting up snapshotting system"
 fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG} || exit 1
+fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
 
 echo ">>>> Creating a snapshot for VM 1"
 vmno=1
-fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-fc_thinvolume=/dev/dm-$((vmno+100))
 fc_disk_provision ${vmno} || exit 1
 
 echo ">>>> Starting a microVM"
-fc_microvm_create ${fc_dir} || exit 1
+fc_vm_create ${vmno} || exit 1
 
 echo ">>>> Resuming microVM"
-fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume} || exit 1
+fc_vm_resume ${vmno} || exit 1
 
 echo ">>>> Waiting for command completion"
-fc_microvm_wait ${fc_dir} || exit 1
+fc_vm_wait ${vmno} || exit 1
 
 echo ">>>> Destroying microvm"
-fc_microvm_destroy ${fc_dir}
+fc_vm_destroy ${vmno}
 
 echo ">>>> Destroying snapshot"
 fc_disk_deprovision ${vmno}
@@ -55,4 +54,4 @@ fc_disk_deprovision ${vmno}
 echo ">>>> Cleaning up the overlay system"
 fc_disk_destroy ${SNAPSHOTDIR}
 
-rm -rf ${fc_dir}
+rm -rf ${SNAPSHOTDIR}/temp-${vmno}

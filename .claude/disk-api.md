@@ -165,51 +165,88 @@ reset ownership.
 ## MicroVM layer (`microvm/microvm.sh` — source this file)
 
 These functions manage the firecracker process itself. They use the dm device
-created by tp2 as the VM's rootfs block device.
+created by the disk layer as the VM's rootfs block device. All per-VM
+functions take only `<vmno>` and derive `fc_dir` as
+`${FC_VM_SNAPSHOTDIR}/temp-${vmno}` internally.
 
-### `fc_microvm_create <fc_dir>`
+### `fc_vm_setup <snapshotdir> <snapshot_file> <snapshot_mem>`
+
+Initialize state for microvm operations. Must be called once before any
+create/resume/wait/destroy calls.
+
+| Parameter | Description |
+|---|---|
+| `snapshotdir` | Directory containing per-VM working dirs and snapshot files |
+| `snapshot_file` | Path to the VM state snapshot file |
+| `snapshot_mem` | Path to the VM memory snapshot file |
+
+**What it does:** Sets `FC_VM_SNAPSHOTDIR`, `FC_VM_SNAPSHOT_FILE`,
+`FC_VM_SNAPSHOT_MEM` for use by all subsequent microvm calls.
+
+### `fc_vm_create <vmno>`
 
 Start a firecracker process with communication FIFOs.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory. Will contain socket, PID file, FIFOs. |
+| `vmno` | VM number. Working directory is `${FC_VM_SNAPSHOTDIR}/temp-${vmno}`. |
 
 Creates `firecracker.sock`, `firecracker.fifo0` (stdin), `firecracker.fifo1`
 (stdout), writes PID to `firecracker.pid`. Sends `uptime` as initial command
 and starts a background process watching for the output.
 
-### `fc_microvm_resume <fc_dir> <snapshot_file> <snapshot_mem> <rootdisk>`
+### `fc_vm_resume <vmno>`
 
 Load a snapshot and resume the VM.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory (must already have `firecracker.sock`) |
-| `snapshot_file` | Path to the VM state snapshot file |
-| `snapshot_mem` | Path to the VM memory snapshot file |
-| `rootdisk` | Block device path — typically `/dev/dm-<volid+100>` from tp2 |
+| `vmno` | VM number. Rootfs device is `/dev/dm-<vmno+100>`. |
 
-Issues three API calls to the firecracker socket: load snapshot, patch rootfs
-drive to point at the thin device, resume VM.
+Issues three API calls to the firecracker socket: load snapshot (using
+`FC_VM_SNAPSHOT_FILE` and `FC_VM_SNAPSHOT_MEM`), patch rootfs drive to
+point at `/dev/dm-<vmno+100>`, resume VM.
 
-### `fc_microvm_wait <fc_dir>`
+### `fc_vm_wait <vmno>`
 
 Block until the VM's output monitor (the `sed` watching for `load average`)
 exits.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory |
+| `vmno` | VM number |
 
-### `fc_microvm_destroy <fc_dir>`
+### `fc_vm_destroy <vmno>`
 
 Send `SendCtrlAltDel` to the VM, wait for the firecracker process to exit,
 clean up FIFOs and socket.
 
 | Parameter | Description |
 |---|---|
-| `fc_dir` | Per-VM working directory |
+| `vmno` | VM number |
+
+---
+
+## Alternative: qemu VM layer (`qemu/qemu.sh`)
+
+`qemu/qemu.sh` is a **drop-in replacement** for `microvm/microvm.sh`. It
+exposes the same five functions (`fc_vm_setup`, `fc_vm_create`,
+`fc_vm_resume`, `fc_vm_wait`, `fc_vm_destroy`) with the same
+calling convention. Callers switch by sourcing `qemu/qemu.sh` instead of
+`microvm/microvm.sh`.
+
+| | microvm (firecracker) | qemu |
+|---|---|---|
+| Hypervisor | firecracker (API-driven) | qemu-system-x86_64 |
+| Snapshot restore | curl to firecracker API socket | `-incoming "exec:cat <statefile>"` |
+| Resume | curl PATCH `{"state": "Resumed"}` | `echo "cont"` via monitor socket |
+| Rootfs device | `/dev/dm-<vmno+100>` (dm block device) | `rootfs-clone.qcow2` (qcow2 overlay) |
+| Output monitor | sed on FIFO watching for `load average` | stub (not yet implemented) |
+| Shutdown | `SendCtrlAltDel` via API | `kill` + `wait` on qemu PID |
+
+`fc_vm_setup` in the qemu layer takes only `<snapshotdir>` (extra
+arguments are accepted and ignored). Kernel, initrd, and VM state file
+paths are derived from `FC_VM_SNAPSHOTDIR`.
 
 ---
 
@@ -218,20 +255,21 @@ clean up FIFOs and socket.
 ```
 export FC_DISK_POOL="my-pool"                         # set pool name
 
-fc_disk_setup  <snapshotdir> <rootfs_img>             # once, creates pool + base image + sets FC_DISK_SNAPSHOTDIR
+fc_disk_setup     <snapshotdir> <rootfs_img>          # once: pool + base image + FC_DISK_SNAPSHOTDIR
+fc_vm_setup  <snapshotdir> <snap_file> <snap_mem>  # once: FC_VM_SNAPSHOTDIR + snapshot paths
 
-# per VM (fc_dir = ${FC_DISK_SNAPSHOTDIR}/temp-${volid}, derived internally):
-fc_disk_provision   <volid>                           # create thin snapshot
-fc_microvm_create  <fc_dir>                          # start firecracker process
-fc_microvm_resume  <fc_dir> <snap> <mem> /dev/dm-<volid+100>  # load + resume
-fc_microvm_wait    <fc_dir>                          # wait for workload completion
-fc_microvm_destroy <fc_dir>                          # kill VM, clean up fifos
-fc_disk_deprovision <volid>                           # remove snapshot + dm device
+# per VM (all paths derived from vmno):
+fc_disk_provision   <vmno>                            # create snapshot / overlay
+fc_vm_create   <vmno>                            # start VM process
+fc_vm_resume   <vmno>                            # load snapshot + resume
+fc_vm_wait     <vmno>                            # wait for workload completion
+fc_vm_destroy  <vmno>                            # kill VM, clean up
+fc_disk_deprovision <vmno>                            # remove snapshot + device
 
 fc_disk_destroy <snapshotdir>                         # once at end, tears down pool
 ```
 
-**Important:** `fc_microvm_destroy` must complete before `fc_disk_deprovision`
+**Important:** `fc_vm_destroy` must complete before `fc_disk_deprovision`
 — the dm device must have zero openers. `tp2prov -d` will wait up to 5 s
 for this, but the firecracker process should already be terminated.
 
@@ -296,6 +334,6 @@ devices are already gone.
 
 - No open-count wait on deprovision — the caller must ensure firecracker has
   exited before calling `fc_disk_deprovision`. The tp2 C binary handles this
-  with a 5-second poll; ovl relies on `fc_microvm_destroy` completing first.
+  with a 5-second poll; ovl relies on `fc_vm_destroy` completing first.
 - Each CoW file is independent, so storage is less efficient than thin
   provisioning when many VMs share mostly-identical data.

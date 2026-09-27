@@ -6,8 +6,8 @@
 # For each concurrency level C, we launch C slot workers in parallel.
 # Each worker runs the full VM lifecycle sequentially for its VMs:
 #   provision → create → resume → wait → destroy → deprovision
-# All phases run within the same subprocess so that fc_microvm_wait
-# can block on the sed child it spawned during fc_microvm_create.
+# All phases run within the same subprocess so that fc_vm_wait
+# can block on the sed child it spawned during fc_vm_create.
 #
 # Latencies are split into four phases (storage provision, VM create+resume,
 # VM wait+destroy, storage deprovision) and recorded per-VM in the data CSV.
@@ -54,7 +54,7 @@ SUMMARYFILE=${SUMMARYFILE:-${RESULTSDIR}/concurrencytest_${RUNDATE}_summary.csv}
 #
 # Each VM goes through: provision → create → resume → wait →
 # destroy → deprovision, all within this subprocess so that
-# fc_microvm_wait can actually wait on the sed child it spawned.
+# fc_vm_wait can actually wait on the sed child it spawned.
 #
 # Each .lat file contains:
 #   stor_prov_us,vm_create_us,vm_destroy_us,stor_deprov_us
@@ -69,8 +69,6 @@ function slot_worker() {
     local base_vmno=$(( slot * n + 1 ))
     for (( i = 0; i < n; i++ )); do
         local vmno=$(( base_vmno + i ))
-        local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-        local fc_thinvolume=/dev/dm-$((vmno+100))
 
         # arrival: storage provision
         local t0=$(date +%s%N)
@@ -78,16 +76,16 @@ function slot_worker() {
         local t1=$(date +%s%N)
 
         # arrival: VM create + resume
-        fc_microvm_create ${fc_dir}
-        fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume}
+        fc_vm_create ${vmno}
+        fc_vm_resume ${vmno}
         local t2=$(date +%s%N)
 
         # wait for VM workload to complete (blocks on sed child)
-        fc_microvm_wait ${fc_dir}
+        fc_vm_wait ${vmno}
 
         # departure: VM destroy
         local t3=$(date +%s%N)
-        fc_microvm_destroy ${fc_dir}
+        fc_vm_destroy ${vmno}
         local t4=$(date +%s%N)
 
         # departure: storage deprovision
@@ -188,6 +186,7 @@ function run_concurrency_level() {
 
 function do_setup() {
     fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
+    fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
 }
 
 function do_teardown() {

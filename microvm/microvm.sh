@@ -34,7 +34,7 @@ function fc_microvm_mksnapshot() {
     killall -9 firecracker
     rm -f ${fc_socket}
     rm -f ${fc_fifo1}
-    
+
     # start firecracker process
     echo ">>>> Starting firecracker"
     (firecracker --api-sock ${fc_socket} --config-file ${snapshotdir}/config.json < /dev/null > ${fc_fifo1} 2>&1) &
@@ -44,11 +44,11 @@ function fc_microvm_mksnapshot() {
     then
         echo "     firecracker is running"
     fi
-    
+
     # wait for the login prompt
     echo ">>>> Waiting for login prompt"
     tail -f ${fc_fifo1} | sed "/automatic login/q" | tail -1
-    
+
     # pause the microvm
     echo ">>>> Pause microVM"
     curl -s --unix-socket "${fc_socket}" -X PATCH "http://localhost/vm" \
@@ -81,12 +81,26 @@ function fc_microvm_mksnapshot() {
     #    echo "    snapshot was not created"
     #    exit 1
     #fi
-    
+
     rm -f ${fc_pid}
     rm -f ${fc_socket}
     rm -f ${fc_fifo1}
 
     test -f ${fc_snfile}
+}
+
+# #######################################
+# fc_vm_setup: initialize state for microvm operations
+# Must be called once before create/resume/wait/destroy.
+# #######################################
+
+function fc_vm_setup() {
+    local snapshotdir=${1}
+    local snapshot_file=${2}
+    local snapshot_mem=${3}
+    export FC_VM_SNAPSHOTDIR=${snapshotdir}
+    export FC_VM_SNAPSHOT_FILE=${snapshot_file}
+    export FC_VM_SNAPSHOT_MEM=${snapshot_mem}
 }
 
 # #######################################
@@ -96,8 +110,9 @@ function fc_microvm_mksnapshot() {
 # wait for "load average" to be printed on output
 # #######################################
 
-function fc_microvm_create() {
-    local fc_vmdir=${1}
+function fc_vm_create() {
+    local vmno=${1}
+    local fc_vmdir=${FC_VM_SNAPSHOTDIR}/temp-${vmno}
     local fc_socket=${fc_vmdir}/firecracker.sock
     local fc_pid=${fc_vmdir}/firecracker.pid
     local fc_fifo0=${fc_vmdir}/firecracker.fifo0
@@ -111,7 +126,7 @@ function fc_microvm_create() {
     if test -f ${fc_pid} ; then kill -9 ${fc_pid} >/dev/null 2>&1 ; fi
     mkfifo ${fc_fifo0}
     mkfifo ${fc_fifo1}
-    (firecracker --api-sock ${fc_socket} < ${fc_fifo0} > ${fc_fifo1} 2>&1) &    
+    (firecracker --api-sock ${fc_socket} < ${fc_fifo0} > ${fc_fifo1} 2>&1) &
     echo $! > ${fc_pid}
     echo "uptime" > ${fc_fifo0}
     (sed '/load average:/q' ${fc_fifo1} > /dev/null 2>&1)  &
@@ -122,8 +137,9 @@ function fc_microvm_create() {
 # destroy the microVM
 # #######################################
 
-function fc_microvm_destroy() {
-    local fc_vmdir=${1}    
+function fc_vm_destroy() {
+    local vmno=${1}
+    local fc_vmdir=${FC_VM_SNAPSHOTDIR}/temp-${vmno}
     local fc_socket=${fc_vmdir}/firecracker.sock
     local fc_pid=${fc_vmdir}/firecracker.pid
     local fc_fifo0=${fc_vmdir}/firecracker.fifo0
@@ -136,7 +152,7 @@ function fc_microvm_destroy() {
          -d '{"action_type": "SendCtrlAltDel"}'
     wait $(cat ${fc_pid})
 
-    
+
     kill -9 $(cat ${fc_uptimepid}) > /dev/null 2>&1
     rm -f ${fc_fifo0}
     rm -f ${fc_fifo1}
@@ -147,18 +163,17 @@ function fc_microvm_destroy() {
 # start the microVM: set up snapshot files and root disk
 # #######################################
 
-function fc_microvm_resume() {
-    local fc_vmdir=${1}
-    local fc_snapshot_file=${2}
-    local fc_snapshot_mem=${3}
-    local fc_rootdisk=${4}
+function fc_vm_resume() {
+    local vmno=${1}
+    local fc_vmdir=${FC_VM_SNAPSHOTDIR}/temp-${vmno}
+    local fc_rootdisk=/dev/dm-$((vmno+100))
     local fc_socket=${fc_vmdir}/firecracker.sock
 
     curl -s --unix-socket "$fc_socket" -X PUT "http://localhost/snapshot/load" \
          -H "Content-Type: application/json" \
-         -d "{ 
-         \"snapshot_path\": \"${fc_snapshot_file}\",
-         \"mem_file_path\": \"${fc_snapshot_mem}\",
+         -d "{
+         \"snapshot_path\": \"${FC_VM_SNAPSHOT_FILE}\",
+         \"mem_file_path\": \"${FC_VM_SNAPSHOT_MEM}\",
          \"enable_diff_snapshots\": false,
          \"resume_vm\": false
          }" && \
@@ -179,8 +194,9 @@ function fc_microvm_resume() {
 # wait until the process monitoring the output FIFO exits
 # #######################################
 
-function fc_microvm_wait() {
-    local fc_vmdir=${1}
+function fc_vm_wait() {
+    local vmno=${1}
+    local fc_vmdir=${FC_VM_SNAPSHOTDIR}/temp-${vmno}
     local fc_uptimepid=${fc_vmdir}/uptime.pid
     wait $(cat ${fc_uptimepid})
 }

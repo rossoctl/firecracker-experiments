@@ -143,26 +143,22 @@ function poisson_delay() {
 
 function do_initialize() {
     fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
+    fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
     return 0
 }
 
 
 function do_arrival() {
     local vmno=$1
-    local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-    local fc_thinvolume=/dev/dm-$((vmno+100))
-#    echo "Provisioning $vmno"
     fc_disk_provision ${vmno}
-    fc_microvm_create ${fc_dir}
-    fc_microvm_resume ${fc_dir} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM} ${fc_thinvolume}
+    fc_vm_create ${vmno}
+    fc_vm_resume ${vmno}
 }
 
 function do_departure() {
     local vmno=$1
-    local fc_dir=${SNAPSHOTDIR}/temp-${vmno}
-#    echo "Deprovisioning $vmno"
-    fc_microvm_wait ${fc_dir}
-    fc_microvm_destroy ${fc_dir}
+    fc_vm_wait ${vmno}
+    fc_vm_destroy ${vmno}
     fc_disk_deprovision ${vmno}
 }
 
