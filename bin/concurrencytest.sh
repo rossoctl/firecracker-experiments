@@ -31,9 +31,6 @@ fi
 . ${WORKDIR}/../microvm/microvm.sh
 
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
-export BASEROOTIMG=${SNAPSHOTDIR}/rootfs.ext4
-export SNAPSHOT_FILE=${SNAPSHOTDIR}/snapshot_file.latest
-export SNAPSHOT_MEM=${SNAPSHOTDIR}/snapshot_mem.latest
 
 # ───────────────────────────────────────────────────────────
 # Configuration (override via environment or command-line)
@@ -185,12 +182,12 @@ function run_concurrency_level() {
 # ───────────────────────────────────────────────────────────
 
 function do_setup() {
-    fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
-    fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
+    fc_disk_setup ${SNAPSHOTDIR}
+    fc_vm_setup ${SNAPSHOTDIR}
 }
 
 function do_teardown() {
-    fc_disk_destroy ${SNAPSHOTDIR}
+    fc_disk_finalize ${SNAPSHOTDIR}
     rm -rf ${SNAPSHOTDIR}/temp-*
 }
 

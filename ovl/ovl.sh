@@ -17,7 +17,7 @@ FC_OVL_COW_SIZE=1200M
 
 function fc_disk_setup() {
     local snapshotdir=${1}
-    local rootfsimg=${2:-${snapshotdir}/rootfs.ext4}
+    local rootfsimg=${snapshotdir}/rootfs.ext4
     FC_DISK_SNAPSHOTDIR=${snapshotdir}
     local golden=${FC_DISK_POOL}-base-rootfs
 
@@ -103,7 +103,7 @@ function fc_disk_deprovision() {
     return 0
 }
 
-function fc_disk_destroy() {
+function fc_disk_finalize() {
     local snapshotdir=${1}
 
     # remove all snapshot devices
@@ -114,7 +114,7 @@ function fc_disk_destroy() {
     # remove golden image
     sudo dmsetup remove ${FC_DISK_POOL}-base-rootfs > /dev/null 2>&1 || true
 
-    # detach loop devices associated with the pool
+    # detach loop devices associated with the snapshot directory
     if [[ -n ${snapshotdir} ]]; then
         for loop in $(sudo losetup | grep "${snapshotdir}" | awk '{print $1}'); do
             sudo losetup -d ${loop} > /dev/null 2>&1 || true

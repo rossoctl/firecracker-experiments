@@ -44,17 +44,14 @@ OUTFILE=${RESULTSDIR}/latencytest_${RUNDATE}.txt
 . ${WORKDIR}/../microvm/microvm.sh
 
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
-export BASEROOTIMG=${SNAPSHOTDIR}/rootfs.ext4
-export SNAPSHOT_FILE=${SNAPSHOTDIR}/snapshot_file.latest
-export SNAPSHOT_MEM=${SNAPSHOTDIR}/snapshot_mem.latest
 
 
 function run_experiment() {
     local n=${1:-10}
 
     # initialize snapshotting system
-    fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
-    fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
+    fc_disk_setup ${SNAPSHOTDIR}
+    fc_vm_setup ${SNAPSHOTDIR}
 
     # create snapshot images
     local start_time=$(date +%s%N)
@@ -112,8 +109,8 @@ function run_experiment() {
     local storage_destroy=$(((end_time-start_time)/n/1000))
 
     # final cleanup
-    fc_disk_destroy ${SNAPSHOTDIR}
-    rm -rf ${SNAPSHOTDIR}/temp-*
+    fc_vm_destroyall
+    fc_disk_finalize ${SNAPSHOTDIR}
 
     printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%s|\n" $n ${storage_provision} ${fc_create} ${fc_resume} ${fc_wait} ${fc_destroy} ${storage_destroy} "*"
 
@@ -125,8 +122,8 @@ echo "date: ${RUNDATE}"
 echo ""
 printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait fc_del stor_del
 printf "|------|----------|----------|----------|----------|----------|----------|-|\n"
-for n in 10 30 90
-#for n in 1000 3000 9000
+for n in 10 30 100 300 1000
+#for n in 1000 3000 5000
 do
     run_experiment ${n}
 done

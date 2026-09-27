@@ -9,6 +9,5 @@ if [ $0 != "-bash" ] ; then
 fi
 
 . ${WORKDIR}/tp2.sh
-
 SNAPSHOTDIR=${WORKDIR}/../snapshots
-fc_disk_destroy ${SNAPSHOTDIR}
+fc_disk_finalize ${SNAPSHOTDIR}

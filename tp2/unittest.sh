@@ -10,7 +10,7 @@ fi
 
 . ${WORKDIR}/tp2.sh
 
-fc_disk_destroy
+fc_disk_finalize ${WORKDIR}/../snapshots
 fc_disk_setup ${WORKDIR}/../snapshots
 
 
@@ -61,4 +61,4 @@ fi
 
 
 
-fc_disk_destroy
+fc_disk_finalize ${WORKDIR}/../snapshots

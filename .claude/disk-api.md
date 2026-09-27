@@ -35,16 +35,16 @@ The C binaries require it as an explicit `-p <pool_name>` argument (no default).
 
 All functions use `FC_DISK_POOL` (set it before sourcing, or accept the default `fc-disk`).
 
-### `fc_disk_setup <snapshotdir> [<rootfs_img>]`
+### `fc_disk_setup <snapshotdir>`
 
 Initialize the thin pool from scratch. Must be called once before any
 provisioning. Stores `snapshotdir` in `FC_DISK_SNAPSHOTDIR` for use by
-`fc_disk_provision` and `fc_disk_deprovision`.
+`fc_disk_provision` and `fc_disk_deprovision`. The golden rootfs image
+is `<snapshotdir>/rootfs.ext4`.
 
 | Parameter | Description |
 |---|---|
 | `snapshotdir` | Directory for pool backing files and per-VM working dirs |
-| `rootfs_img` | Path to the golden rootfs ext4 image. Default: `<snapshotdir>/rootfs.ext4` |
 
 **What it does:**
 1. Sets `FC_DISK_SNAPSHOTDIR=${snapshotdir}`
@@ -95,9 +95,11 @@ Tear down a single snapshot.
 
 ---
 
-### `fc_disk_destroy [<snapshotdir>]`
+### `fc_disk_finalize <snapshotdir>`
 
 Tear down the entire pool — all snapshots, base device, pool, and loop devices.
+Takes the snapshot directory as an explicit argument so it can be called even
+when `fc_disk_setup` was never invoked.
 
 | Parameter | Description |
 |---|---|
@@ -169,16 +171,15 @@ created by the disk layer as the VM's rootfs block device. All per-VM
 functions take only `<vmno>` and derive `fc_dir` as
 `${FC_VM_SNAPSHOTDIR}/temp-${vmno}` internally.
 
-### `fc_vm_setup <snapshotdir> <snapshot_file> <snapshot_mem>`
+### `fc_vm_setup <snapshotdir>`
 
 Initialize state for microvm operations. Must be called once before any
-create/resume/wait/destroy calls.
+create/resume/wait/destroy calls. Snapshot files are derived as
+`<snapshotdir>/snapshot_file.latest` and `<snapshotdir>/snapshot_mem.latest`.
 
 | Parameter | Description |
 |---|---|
 | `snapshotdir` | Directory containing per-VM working dirs and snapshot files |
-| `snapshot_file` | Path to the VM state snapshot file |
-| `snapshot_mem` | Path to the VM memory snapshot file |
 
 **What it does:** Sets `FC_VM_SNAPSHOTDIR`, `FC_VM_SNAPSHOT_FILE`,
 `FC_VM_SNAPSHOT_MEM` for use by all subsequent microvm calls.
@@ -218,12 +219,17 @@ exits.
 
 ### `fc_vm_destroy <vmno>`
 
-Send `SendCtrlAltDel` to the VM, wait for the firecracker process to exit,
-clean up FIFOs and socket.
+Kill the VM process (`kill -9`), wait for it to exit, clean up FIFOs and socket.
 
 | Parameter | Description |
 |---|---|
 | `vmno` | VM number |
+
+### `fc_vm_destroyall`
+
+Reap all accidentally remaining VM processes. Takes no arguments.
+Currently an empty stub (`true`) in both `microvm/microvm.sh` and
+`qemu/qemu.sh`.
 
 ---
 
@@ -244,9 +250,8 @@ calling convention. Callers switch by sourcing `qemu/qemu.sh` instead of
 | Output monitor | sed on FIFO watching for `load average` | stub (not yet implemented) |
 | Shutdown | `SendCtrlAltDel` via API | `kill` + `wait` on qemu PID |
 
-`fc_vm_setup` in the qemu layer takes only `<snapshotdir>` (extra
-arguments are accepted and ignored). Kernel, initrd, and VM state file
-paths are derived from `FC_VM_SNAPSHOTDIR`.
+Kernel, initrd, and VM state file paths are derived from
+`FC_VM_SNAPSHOTDIR`.
 
 ---
 
@@ -255,8 +260,8 @@ paths are derived from `FC_VM_SNAPSHOTDIR`.
 ```
 export FC_DISK_POOL="my-pool"                         # set pool name
 
-fc_disk_setup     <snapshotdir> <rootfs_img>          # once: pool + base image + FC_DISK_SNAPSHOTDIR
-fc_vm_setup  <snapshotdir> <snap_file> <snap_mem>  # once: FC_VM_SNAPSHOTDIR + snapshot paths
+fc_disk_setup     <snapshotdir>                       # once: pool + base image + FC_DISK_SNAPSHOTDIR
+fc_vm_setup       <snapshotdir>                       # once: FC_VM_SNAPSHOTDIR + snapshot paths
 
 # per VM (all paths derived from vmno):
 fc_disk_provision   <vmno>                            # create snapshot / overlay
@@ -266,7 +271,7 @@ fc_vm_wait     <vmno>                            # wait for workload completion
 fc_vm_destroy  <vmno>                            # kill VM, clean up
 fc_disk_deprovision <vmno>                            # remove snapshot + device
 
-fc_disk_destroy <snapshotdir>                         # once at end, tears down pool
+fc_disk_finalize  <snapshotdir>                          # once at end, tears down pool
 ```
 
 **Important:** `fc_vm_destroy` must complete before `fc_disk_deprovision`
@@ -279,7 +284,7 @@ for this, but the firecracker process should already be terminated.
 
 `ovl/ovl.sh` is a **drop-in replacement** for `tp2/tp2.sh`. It exposes the
 same four functions (`fc_disk_setup`, `fc_disk_provision`, `fc_disk_deprovision`,
-`fc_disk_destroy`) with the same calling convention and uses `FC_DISK_POOL` for
+`fc_disk_finalize`) with the same calling convention and uses `FC_DISK_POOL` for
 all naming. Callers (e.g. `poptest.sh`) can switch by sourcing `ovl/ovl.sh`
 instead of `tp2/tp2.sh` with no other changes.
 
@@ -303,7 +308,7 @@ instead of `tp2/tp2.sh` with no other changes.
 | Device node for volid V | `/dev/dm-(V+100)` |
 | CoW backing file | `<fc_dir>/overlay.ext4` |
 
-### `fc_disk_setup <snapshotdir> [<rootfs_img>]`
+### `fc_disk_setup <snapshotdir>`
 
 Sets `FC_DISK_SNAPSHOTDIR=${snapshotdir}`. Creates the golden image as a dm
 linear device backed by a read-only loop mount of the rootfs, with a small
@@ -324,7 +329,7 @@ Reads the dm table to find the backing loop device, removes the dm-snapshot
 device, then detaches the loop. Does not delete the CoW file (cleanup is the
 caller's responsibility via `rm -rf` of the fc_dir).
 
-### `fc_disk_destroy [<snapshotdir>]`
+### `fc_disk_finalize <snapshotdir>`
 
 Removes all `$POOL-snap-*` devices, the golden image, and detaches any loop
 devices associated with the snapshot directory. Safe to call even if some

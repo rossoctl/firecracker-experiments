@@ -12,7 +12,7 @@ FC_DISK_POOL=${FC_DISK_POOL:-fc-disk}
 
 function fc_disk_setup() {
     local snapshotdir=${1}
-    local rootfsimg=${2:-${snapshotdir}/rootfs.ext4}
+    local rootfsimg=${snapshotdir}/rootfs.ext4
     FC_DISK_SNAPSHOTDIR=${snapshotdir}
 
     # local decisions: total storage for thin pools
@@ -48,10 +48,11 @@ function fc_disk_setup() {
 }
 
 # #######################################
-# fc_disk_destroy: delete everything
+# fc_disk_finalize: delete everything
 # #######################################
 
-function fc_disk_destroy() {
+function fc_disk_finalize() {
+    local snapshotdir=${1}
 
     # remove all thin devices
     for device in $(sudo dmsetup status --target thin | grep "^${FC_DISK_POOL}" | awk '{ print $1 }' | sed "s/:$//")

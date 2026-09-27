@@ -29,9 +29,6 @@ fi
 . ${WORKDIR}/../microvm/microvm.sh
 
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
-export BASEROOTIMG=${SNAPSHOTDIR}/rootfs.ext4
-export SNAPSHOT_FILE=${SNAPSHOTDIR}/snapshot_file.latest
-export SNAPSHOT_MEM=${SNAPSHOTDIR}/snapshot_mem.latest
 
 # ───────────────────────────────────────────────────────────
 # Configuration (override via environment or command-line)
@@ -142,8 +139,8 @@ function poisson_delay() {
 # ───────────────────────────────────────────────────────────
 
 function do_initialize() {
-    fc_disk_setup ${SNAPSHOTDIR} ${BASEROOTIMG}
-    fc_vm_setup ${SNAPSHOTDIR} ${SNAPSHOT_FILE} ${SNAPSHOT_MEM}
+    fc_disk_setup ${SNAPSHOTDIR}
+    fc_vm_setup ${SNAPSHOTDIR}
     return 0
 }
 
@@ -163,7 +160,7 @@ function do_departure() {
 }
 
 function do_finalize() {
-    fc_disk_destroy ${SNAPSHOTDIR}
+    fc_disk_finalize ${SNAPSHOTDIR}
     rm -rf ${SNAPSHOTDIR}/temp-*
     return 0
 }
