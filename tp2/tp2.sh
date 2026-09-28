@@ -12,8 +12,8 @@ FC_DISK_POOL=${FC_DISK_POOL:-fc-disk}
 
 function fc_disk_setup() {
     local snapshotdir=${1}
-    local rootfsimg=${snapshotdir}/rootfs.ext4
-    FC_DISK_SNAPSHOTDIR=${snapshotdir}
+    export FC_DISK_SNAPSHOTDIR=${snapshotdir}/microvm
+    local rootfsimg=${snapshotdir}/microvm/rootfs.ext4
 
     # local decisions: total storage for thin pools
     local datasize=20G
@@ -22,13 +22,13 @@ function fc_disk_setup() {
     local metadatasize=64M
 
     # Data device — 20GB sparse (takes ~0 bytes on disk initially)
-    truncate -s ${datasize} ${snapshotdir}/${FC_DISK_POOL}-data.img
-    local DATA_LOOP=$(sudo losetup --find --show ${snapshotdir}/${FC_DISK_POOL}-data.img)
+    truncate -s ${datasize} ${snapshotdir}/microvm/${FC_DISK_POOL}-data.img
+    local DATA_LOOP=$(sudo losetup --find --show ${snapshotdir}/microvm/${FC_DISK_POOL}-data.img)
 
     # Metadata sizing formula: 48 * data_size / block_size. For 20GB data with 64KB
     # blocks that's ~15MB — 64MB gives headroom.
-    truncate -s ${metadatasize} ${snapshotdir}/${FC_DISK_POOL}-meta.img
-    local META_LOOP=$(sudo losetup --find --show ${snapshotdir}/${FC_DISK_POOL}-meta.img)
+    truncate -s ${metadatasize} ${snapshotdir}/microvm/${FC_DISK_POOL}-meta.img
+    local META_LOOP=$(sudo losetup --find --show ${snapshotdir}/microvm/${FC_DISK_POOL}-meta.img)
 
     # zero out the meta device
     sudo dd if=/dev/zero of=${META_LOOP} bs=4096 count=1 > /dev/null 2>&1
