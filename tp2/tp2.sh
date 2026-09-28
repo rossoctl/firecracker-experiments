@@ -77,7 +77,7 @@ function fc_disk_finalize() {
 
 function fc_disk_provision() {
     local fc_volid=${1}
-    tp2prov -p ${FC_DISK_POOL} ${fc_volid}
+    tp2prov_opt -p ${FC_DISK_POOL} ${fc_volid}
 }
 
 export DM_MAJOR=$(grep device-mapper /proc/devices | awk '{print $1}')

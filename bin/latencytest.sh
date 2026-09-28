@@ -38,13 +38,55 @@ fi
 RESULTSDIR=${WORKDIR}/../results
 mkdir -p ${RESULTSDIR}
 RUNDATE=$(date +%Y%m%d-%H%M%S)
-OUTFILE=${RESULTSDIR}/latencytest_${RUNDATE}.txt
-
-. ${WORKDIR}/../tp2/tp2.sh
-. ${WORKDIR}/../microvm/microvm.sh
 
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
 
+# ───────────────────────────────────────────────────────────
+# Usage / CLI
+# ───────────────────────────────────────────────────────────
+
+function usage() {
+    cat <<'EOF'
+Usage: latencytest.sh [OPTIONS]
+
+Measure per-phase VM lifecycle latency at different batch sizes.
+
+Options:
+  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
+  -h              Show this help
+EOF
+}
+
+BACKEND=fc
+
+while getopts "b:h" opt; do
+    case $opt in
+        b) BACKEND=$OPTARG ;;
+        h) usage; exit 0 ;;
+        *) usage; exit 1 ;;
+    esac
+done
+
+case ${BACKEND} in
+    fc)
+        . ${WORKDIR}/../tp2/tp2.sh
+        . ${WORKDIR}/../microvm/microvm.sh
+        OUTFILE=${RESULTSDIR}/latencytest_fc_${RUNDATE}.txt
+        ;;
+    qemu)
+        . ${WORKDIR}/../qcow2/qcow2.sh
+        . ${WORKDIR}/../qemu/qemu.sh
+        OUTFILE=${RESULTSDIR}/latencytest_qemu_${RUNDATE}.txt
+        ;;
+    *)
+        echo "latencytest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        exit 1
+        ;;
+esac
+
+function memuse() {
+     free -m -L | awk '{ print $6 }'
+}
 
 function run_experiment() {
     local n=${1:-10}
@@ -52,6 +94,8 @@ function run_experiment() {
     # initialize snapshotting system
     fc_disk_setup ${SNAPSHOTDIR}
     fc_vm_setup ${SNAPSHOTDIR}
+
+    local membase=$(memuse)
 
     # create snapshot images
     local start_time=$(date +%s%N)
@@ -89,6 +133,9 @@ function run_experiment() {
     local end_time=$(date +%s%N)
     local fc_wait=$(((end_time-start_time)/n/1000))
 
+    local memmax=$(memuse)
+    local fc_memuse=$((memmax-membase))
+    
     # destroy firecrackers
     local start_time=$(date +%s%N)
     for vmno in `seq 1 ${n}`
@@ -112,7 +159,7 @@ function run_experiment() {
     fc_vm_destroyall
     fc_disk_finalize ${SNAPSHOTDIR}
 
-    printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%s|\n" $n ${storage_provision} ${fc_create} ${fc_resume} ${fc_wait} ${fc_destroy} ${storage_destroy} "*"
+    printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%s|\n" $n ${storage_provision} ${fc_create} ${fc_resume} ${fc_wait} ${fc_destroy} ${storage_destroy} ${fc_memuse} "*"
 
 }
 
@@ -120,10 +167,12 @@ function run_experiment() {
 echo "firecracker creation and deletion latency test"
 echo "date: ${RUNDATE}"
 echo ""
-printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait fc_del stor_del
-printf "|------|----------|----------|----------|----------|----------|----------|-|\n"
-for n in 10 30 100 300 1000
-#for n in 1000 3000 5000
+printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait fc_del stor_del memuse
+printf "|------|----------|----------|----------|----------|----------|----------|----------|-|\n"
+if [[ ${BACKEND} == qemu ]] ; then range="10 30 100 300"
+else range="10 30 100 300 1000 3000"
+fi
+for n in $range
 do
     run_experiment ${n}
 done

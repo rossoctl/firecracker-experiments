@@ -23,13 +23,6 @@ if [ "$0" != "-bash" ] ; then
     popd > /dev/null 2>&1
 fi
 
-# ───────────────────────────────────────────────────────────
-# firecracker environment
-# ───────────────────────────────────────────────────────────
-
-. ${WORKDIR}/../tp2/tp2.sh
-. ${WORKDIR}/../microvm/microvm.sh
-
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
 
 # ───────────────────────────────────────────────────────────
@@ -39,10 +32,9 @@ RESULTSDIR=${WORKDIR}/../results
 mkdir -p ${RESULTSDIR}
 RUNDATE=$(date +%Y%m%d-%H%M%S)
 
+BACKEND=${BACKEND:-fc}
 CONCURRENCY_LEVELS=${CONCURRENCY_LEVELS:-"1 2 4 8 16 32 64"}
 VMS_PER_SLOT=${VMS_PER_SLOT:-10}          # number of VMs each concurrent process creates sequentially
-DATAFILE=${DATAFILE:-${RESULTSDIR}/concurrencytest_${RUNDATE}_data.csv}
-SUMMARYFILE=${SUMMARYFILE:-${RESULTSDIR}/concurrencytest_${RUNDATE}_summary.csv}
 
 # ───────────────────────────────────────────────────────────
 # Per-slot worker: full VM lifecycle per VM within this subshell.
@@ -289,9 +281,10 @@ function usage() {
     cat <<'EOF'
 Usage: concurrencytest.sh [OPTIONS]
 
-Measure microVM creation latency and throughput as a function of concurrency.
+Measure VM creation latency and throughput as a function of concurrency.
 
 Options:
+  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
   -c "LEVELS"     Space-separated concurrency levels (default: "1 2 4 8 16 32 64")
   -n N            VMs created sequentially per concurrent slot (default: 10)
   -o FILE         Output CSV for per-VM latency data
@@ -306,8 +299,8 @@ Examples:
   # Test concurrency 1 through 128, 20 VMs per slot
   ./concurrencytest.sh -c "1 2 4 8 16 32 64 128" -n 20
 
-  # Quick test with just a few levels
-  ./concurrencytest.sh -c "1 4 16" -n 5
+  # Quick test with just a few levels, qemu backend
+  ./concurrencytest.sh -b qemu -c "1 4 16" -n 5
 
   # Re-generate gnuplot from existing summary
   ./concurrencytest.sh -r -s results/concurrencytest_20260925_summary.csv
@@ -320,8 +313,9 @@ EOF
 
 REPORT_ONLY=0
 
-while getopts "c:n:o:s:rh" opt; do
+while getopts "b:c:n:o:s:rh" opt; do
     case $opt in
+        b) BACKEND=$OPTARG ;;
         c) CONCURRENCY_LEVELS=$OPTARG ;;
         n) VMS_PER_SLOT=$OPTARG ;;
         o) DATAFILE=$OPTARG ;;
@@ -331,6 +325,28 @@ while getopts "c:n:o:s:rh" opt; do
         *) usage; exit 1 ;;
     esac
 done
+
+# ───────────────────────────────────────────────────────────
+# Source backend implementation
+# ───────────────────────────────────────────────────────────
+
+case ${BACKEND} in
+    fc)
+        . ${WORKDIR}/../tp2/tp2.sh
+        . ${WORKDIR}/../microvm/microvm.sh
+        ;;
+    qemu)
+        . ${WORKDIR}/../qcow2/qcow2.sh
+        . ${WORKDIR}/../qemu/qemu.sh
+        ;;
+    *)
+        echo "concurrencytest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        exit 1
+        ;;
+esac
+
+DATAFILE=${DATAFILE:-${RESULTSDIR}/concurrencytest_${BACKEND}_${RUNDATE}_data.csv}
+SUMMARYFILE=${SUMMARYFILE:-${RESULTSDIR}/concurrencytest_${BACKEND}_${RUNDATE}_summary.csv}
 
 # ───────────────────────────────────────────────────────────
 # Run

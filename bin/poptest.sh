@@ -21,13 +21,6 @@ if [ "$0" != "-bash" ] ; then
 fi
 
 
-# ───────────────────────────────────────────────────────────
-# firecracker environment
-# ───────────────────────────────────────────────────────────
-
-. ${WORKDIR}/../tp2/tp2.sh
-. ${WORKDIR}/../microvm/microvm.sh
-
 export SNAPSHOTDIR=${WORKDIR}/../snapshots
 
 # ───────────────────────────────────────────────────────────
@@ -37,12 +30,11 @@ RESULTSDIR=${WORKDIR}/../results
 mkdir -p ${RESULTSDIR}
 RUNDATE=$(date +%Y%m%d-%H%M%S)
 
+BACKEND=${BACKEND:-fc}
 MAX_PROCESSES=${MAX_PROCESSES:-5000}          # N: physical limit on processes
 ARRIVAL_RATE=${ARRIVAL_RATE:-2.0}            # λ_a: mean arrivals per second
 DEPARTURE_RATE=${DEPARTURE_RATE:-2.0}        # λ_d: mean departures per second
 DURATION=${DURATION:-60}                     # seconds to run the experiment
-DATAFILE=${DATAFILE:-${RESULTSDIR}/poptest_${RUNDATE}_data.csv}
-TIMESERIESFILE=${TIMESERIESFILE:-${RESULTSDIR}/poptest_${RUNDATE}_timeseries.csv}
 SEED=${SEED:-$$}                             # RNG seed (PID by default)
 
 # ───────────────────────────────────────────────────────────
@@ -353,7 +345,7 @@ function run_simulation() {
                 echo "poptest: cleaning up ${POPULATION} remaining processes..."
                 for p in "${!ALIVE[@]}"
                 do
-                    do_departure ${p}
+                    do_departure ${p} || true
                 done
                echo "poptest: cleanup complete."
             fi
@@ -564,6 +556,7 @@ function usage() {
 Usage: poptest.sh [OPTIONS]
 
 Options:
+  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
   -n N            Max processes (default: 100)
   -a RATE         Arrival rate λ_a, events/sec (default: 2.0)
   -d RATE         Departure rate λ_d, events/sec (default: 2.0)
@@ -581,8 +574,8 @@ Examples:
   # 50 processes, target pop ~25, run for 120s
   ./poptest.sh -n 50 -a 3.0 -d 3.0 -t 120
 
-  # 200 processes, target pop ~150 (λ_a/λ_d = 150/50 = 3)
-  ./poptest.sh -n 200 -a 6.0 -d 2.0 -t 300
+  # 200 processes, target pop ~150 (λ_a/λ_d = 150/50 = 3), qemu backend
+  ./poptest.sh -b qemu -n 200 -a 6.0 -d 2.0 -t 300
 EOF
 }
 
@@ -592,8 +585,9 @@ EOF
 
 REPORT_ONLY=0
 
-while getopts "n:a:d:t:o:T:s:rh" opt; do
+while getopts "b:n:a:d:t:o:T:s:rh" opt; do
     case $opt in
+        b) BACKEND=$OPTARG ;;
         n) MAX_PROCESSES=$OPTARG ;;
         a) ARRIVAL_RATE=$OPTARG ;;
         d) DEPARTURE_RATE=$OPTARG ;;
@@ -606,6 +600,28 @@ while getopts "n:a:d:t:o:T:s:rh" opt; do
         *) usage; exit 1 ;;
     esac
 done
+
+# ───────────────────────────────────────────────────────────
+# Source backend implementation
+# ───────────────────────────────────────────────────────────
+
+case ${BACKEND} in
+    fc)
+        . ${WORKDIR}/../tp2/tp2.sh
+        . ${WORKDIR}/../microvm/microvm.sh
+        ;;
+    qemu)
+        . ${WORKDIR}/../qcow2/qcow2.sh
+        . ${WORKDIR}/../qemu/qemu.sh
+        ;;
+    *)
+        echo "poptest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        exit 1
+        ;;
+esac
+
+DATAFILE=${DATAFILE:-${RESULTSDIR}/poptest_${BACKEND}_${RUNDATE}_data.csv}
+TIMESERIESFILE=${TIMESERIESFILE:-${RESULTSDIR}/poptest_${BACKEND}_${RUNDATE}_timeseries.csv}
 
 # ───────────────────────────────────────────────────────────
 # Run
