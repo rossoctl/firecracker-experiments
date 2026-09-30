@@ -614,6 +614,14 @@ case ${BACKEND} in
         . ${WORKDIR}/../qcow2/qcow2.sh
         . ${WORKDIR}/../qemu/qemu.sh
         ;;
+    kata)
+        . ${WORKDIR}/../kata/kata.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    smol*)
+        . ${WORKDIR}/../smolvm/smolvm.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
     *)
         echo "poptest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
         exit 1

@@ -55,6 +55,7 @@ function fc_vm_create() {
         -serial unix:${consock},server,nowait \
         -display none \
         -enable-kvm \
+        -object memory-backend-memfd,id=mem0,size=128M,prealloc=off \
         -cpu host \
         -m 128 \
         -smp 1 \

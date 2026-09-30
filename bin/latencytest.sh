@@ -51,21 +51,30 @@ Usage: latencytest.sh [OPTIONS]
 
 Measure per-phase VM lifecycle latency at different batch sizes.
 
+Batch sizes grow logarithmically (10, 30, 100, 300, ...) and the test
+stops after the first step whose VM memory use exceeds the limit.
+
 Options:
-  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
+  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for
+                  qcow2+qemu, "kata" for kata containers
+  -m GB           Stop when VM memory use exceeds this many GB (default: 50)
   -h              Show this help
 EOF
 }
 
 BACKEND=fc
+MAXMEM_GB=${MAXMEM_GB:-50}
 
-while getopts "b:h" opt; do
+while getopts "b:m:h" opt; do
     case $opt in
         b) BACKEND=$OPTARG ;;
+        m) MAXMEM_GB=$OPTARG ;;
         h) usage; exit 0 ;;
         *) usage; exit 1 ;;
     esac
 done
+
+MAXMEM_MB=$(( MAXMEM_GB * 1024 ))
 
 case ${BACKEND} in
     fc)
@@ -77,6 +86,16 @@ case ${BACKEND} in
         . ${WORKDIR}/../qcow2/qcow2.sh
         . ${WORKDIR}/../qemu/qemu.sh
         OUTFILE=${RESULTSDIR}/latencytest_qemu_${RUNDATE}.txt
+        ;;
+    kata)
+        . ${WORKDIR}/../kata/kata.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        OUTFILE=${RESULTSDIR}/latencytest_kata_${RUNDATE}.txt
+        ;;
+    smol*)
+        . ${WORKDIR}/../smolvm/smolvm.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        OUTFILE=${RESULTSDIR}/latencytest_smolvm_${RUNDATE}.txt
         ;;
     *)
         echo "latencytest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
@@ -135,6 +154,7 @@ function run_experiment() {
 
     local memmax=$(memuse)
     local fc_memuse=$((memmax-membase))
+    LAST_MEMUSE_MB=${fc_memuse}
     
     # destroy firecrackers
     local start_time=$(date +%s%N)
@@ -166,15 +186,20 @@ function run_experiment() {
 {
 echo "firecracker creation and deletion latency test"
 echo "date: ${RUNDATE}"
+echo "backend: ${BACKEND}    memory limit: ${MAXMEM_GB} GB"
 echo ""
 printf "|%6.6s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|%10.10s|*|\n" N stor_prov fc_crt fc_resume fc_wait fc_del stor_del memuse
 printf "|------|----------|----------|----------|----------|----------|----------|----------|-|\n"
-if [[ ${BACKEND} == qemu ]] ; then range="10 30 100 300"
-else range="10 30 100 300 1000 3000"
-fi
-for n in $range
+n=10
+while true
 do
     run_experiment ${n}
+    if (( ${LAST_MEMUSE_MB} > ${MAXMEM_MB} )) ; then
+        echo ""
+        echo "memory limit ${MAXMEM_GB} GB exceeded at N=${n} (memuse ${LAST_MEMUSE_MB} MB) — stopping"
+        break
+    fi
+    n=$(( n * 3 ))
 done
 } | tee ${OUTFILE}
 
