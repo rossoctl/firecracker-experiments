@@ -21,7 +21,7 @@ Usage: functionaltest.sh [OPTIONS]
 Single-VM functional test of the full VM lifecycle.
 
 Options:
-  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
   -h              Show this help
 EOF
 }
@@ -53,8 +53,12 @@ case ${BACKEND} in
         . ${WORKDIR}/../smolvm/smolvm.sh
         . ${WORKDIR}/../nostore/nostore.sh
         ;;
+    gvisor)
+        . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
     *)
-        echo "functionaltest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        echo "functionaltest: unknown backend '${BACKEND}'" >&2
         exit 1
         ;;
 esac

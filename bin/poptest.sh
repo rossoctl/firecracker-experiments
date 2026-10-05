@@ -407,6 +407,7 @@ function print_summary() {
                 mean = sum[b] / c
 
                 # sort latencies within bucket for percentiles
+                delete vals
                 for (i = 1; i <= c; i++) vals[i] = data[b][i]
                 asort(vals)
 
@@ -459,6 +460,7 @@ function print_summary_by_type() {
                     b = sorted[si]
                     c = count[b]
                     mean = sum[b] / c
+                    delete vals
                     for (i = 1; i <= c; i++) vals[i] = data[b][i]
                     asort(vals)
                     p10 = vals[int(c * 0.10) + 1]
@@ -509,6 +511,7 @@ function generate_gnuplot() {
                 b = sorted[si]
                 c = count[b]
                 mean = sum[b] / c
+                delete vals
                 for (i = 1; i <= c; i++) vals[i] = data[b][i]
                 asort(vals)
                 p10 = vals[int(c * 0.10) + 1]
@@ -556,7 +559,7 @@ function usage() {
 Usage: poptest.sh [OPTIONS]
 
 Options:
-  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
   -n N            Max processes (default: 100)
   -a RATE         Arrival rate λ_a, events/sec (default: 2.0)
   -d RATE         Departure rate λ_d, events/sec (default: 2.0)
@@ -622,8 +625,12 @@ case ${BACKEND} in
         . ${WORKDIR}/../smolvm/smolvm.sh
         . ${WORKDIR}/../nostore/nostore.sh
         ;;
+    gvisor)
+        . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
     *)
-        echo "poptest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        echo "poptest: unknown backend '${BACKEND}'" >&2
         exit 1
         ;;
 esac

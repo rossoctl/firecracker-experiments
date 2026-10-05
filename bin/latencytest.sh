@@ -55,8 +55,7 @@ Batch sizes grow logarithmically (10, 30, 100, 300, ...) and the test
 stops after the first step whose VM memory use exceeds the limit.
 
 Options:
-  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for
-                  qcow2+qemu, "kata" for kata containers
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
   -m GB           Stop when VM memory use exceeds this many GB (default: 50)
   -h              Show this help
 EOF
@@ -97,8 +96,13 @@ case ${BACKEND} in
         . ${WORKDIR}/../nostore/nostore.sh
         OUTFILE=${RESULTSDIR}/latencytest_smolvm_${RUNDATE}.txt
         ;;
+    gvisor)
+        . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        OUTFILE=${RESULTSDIR}/latencytest_gvisor_${RUNDATE}.txt
+        ;;
     *)
-        echo "latencytest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        echo "latencytest: unknown backend '${BACKEND}'" >&2
         exit 1
         ;;
 esac

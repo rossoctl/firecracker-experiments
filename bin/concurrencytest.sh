@@ -284,7 +284,7 @@ Usage: concurrencytest.sh [OPTIONS]
 Measure VM creation latency and throughput as a function of concurrency.
 
 Options:
-  -b BACKEND      Backend: "fc" for tp2+firecracker (default), "qemu" for qcow2+qemu
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
   -c "LEVELS"     Space-separated concurrency levels (default: "1 2 4 8 16 32 64")
   -n N            VMs created sequentially per concurrent slot (default: 10)
   -o FILE         Output CSV for per-VM latency data
@@ -339,8 +339,20 @@ case ${BACKEND} in
         . ${WORKDIR}/../qcow2/qcow2.sh
         . ${WORKDIR}/../qemu/qemu.sh
         ;;
+    kata)
+        . ${WORKDIR}/../kata/kata.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    smol*)
+        . ${WORKDIR}/../smolvm/smolvm.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    gvisor)
+        . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
     *)
-        echo "concurrencytest: unknown backend '${BACKEND}' (use 'fc' or 'qemu')" >&2
+        echo "concurrencytest: unknown backend '${BACKEND}'" >&2
         exit 1
         ;;
 esac
