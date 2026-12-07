@@ -21,7 +21,7 @@ Usage: functionaltest.sh [OPTIONS]
 Single-VM functional test of the full VM lifecycle.
 
 Options:
-  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor", "e2b", "space"
   -h              Show this help
 EOF
 }
@@ -55,6 +55,14 @@ case ${BACKEND} in
         ;;
     gvisor)
         . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    e2b)
+        . ${WORKDIR}/../e2b/e2b.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    space)
+        . ${WORKDIR}/../space/space.sh
         . ${WORKDIR}/../nostore/nostore.sh
         ;;
     *)

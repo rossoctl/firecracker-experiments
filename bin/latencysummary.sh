@@ -29,7 +29,7 @@ RUNDATE=$(date +%Y%m%d-%H%M%S)
 
 # backends in display order; the accepted files are named
 # latencytest_<backend>_<date>.txt
-BACKENDS="fc qemu smolvm kata gvisor"
+BACKENDS="fc qemu smolvm kata gvisor e2b"
 
 OUTBASE=${RESULTSDIR}/latencysummary_${RUNDATE}
 DATFILE=${OUTBASE}.dat
@@ -46,7 +46,9 @@ PNGFILE=${OUTBASE}.png
 declare -A ROWS
 for b in ${BACKENDS}
 do
-    f=$(ls -t ${ACCEPTEDDIR}/latencytest_${b}_*.txt 2>/dev/null | head -1)
+    # `|| true` keeps set -e + pipefail from aborting on a backend with
+    # no accepted results (ls exits 2 on the unmatched glob)
+    f=$(ls -t ${ACCEPTEDDIR}/latencytest_${b}_*.txt 2>/dev/null | head -1 || true)
     if [ -z "${f}" ] ; then
         echo "latencysummary: no accepted output for backend '${b}' — skipping" >&2
         continue
@@ -117,7 +119,7 @@ set key top left
 EOF
 
 # plot line per backend: column idx+2, with the backend's final N in the title
-colors=("#4488cc" "#cc2222" "#22aa44" "#cc8800" "#8844cc")
+colors=("#4488cc" "#cc2222" "#22aa44" "#cc8800" "#8844cc" "#00aaaa")
 idx=0
 plotcmd=""
 for b in ${BACKENDS}

@@ -284,7 +284,7 @@ Usage: concurrencytest.sh [OPTIONS]
 Measure VM creation latency and throughput as a function of concurrency.
 
 Options:
-  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor", "e2b", "space"
   -c "LEVELS"     Space-separated concurrency levels (default: "1 2 4 8 16 32 64")
   -n N            VMs created sequentially per concurrent slot (default: 10)
   -o FILE         Output CSV for per-VM latency data
@@ -349,6 +349,14 @@ case ${BACKEND} in
         ;;
     gvisor)
         . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    e2b)
+        . ${WORKDIR}/../e2b/e2b.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    space)
+        . ${WORKDIR}/../space/space.sh
         . ${WORKDIR}/../nostore/nostore.sh
         ;;
     *)

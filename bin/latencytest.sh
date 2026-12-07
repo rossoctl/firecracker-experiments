@@ -55,7 +55,7 @@ Batch sizes grow logarithmically (10, 30, 100, 300, ...) and the test
 stops after the first step whose VM memory use exceeds the limit.
 
 Options:
-  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor", "e2b", "space"
   -m GB           Stop when VM memory use exceeds this many GB (default: 50)
   -h              Show this help
 EOF
@@ -101,6 +101,16 @@ case ${BACKEND} in
         . ${WORKDIR}/../nostore/nostore.sh
         OUTFILE=${RESULTSDIR}/latencytest_gvisor_${RUNDATE}.txt
         ;;
+    e2b)
+        . ${WORKDIR}/../e2b/e2b.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        OUTFILE=${RESULTSDIR}/latencytest_e2b_${RUNDATE}.txt
+        ;;
+    space)
+        . ${WORKDIR}/../space/space.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        OUTFILE=${RESULTSDIR}/latencytest_space_${RUNDATE}.txt
+        ;;
     *)
         echo "latencytest: unknown backend '${BACKEND}'" >&2
         exit 1
@@ -108,7 +118,13 @@ case ${BACKEND} in
 esac
 
 function memuse() {
-     free -m -L | awk '{ print $6 }'
+    if declare -F fc_memuse > /dev/null ; then
+        # backend hook: remote backends (e2b) run their VMs elsewhere,
+        # where the local free(1) below cannot see their memory
+        fc_memuse
+    else
+        free -m -L | awk '{ print $6 }'
+    fi
 }
 
 function run_experiment() {

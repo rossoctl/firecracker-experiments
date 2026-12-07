@@ -389,7 +389,7 @@ function print_summary() {
     printf "|--------|------|--------|------------|------------|------------|------------|------------|\n"
 
 
-    awk -F',' -v bucketwidth=$((popmax/10)) '
+    awk -F',' -v bucketwidth=$(( popmax/10 > 0 ? popmax/10 : 1 )) '
         NR == 1 { next }
         {
             pop = $4 + 0
@@ -444,7 +444,7 @@ function print_summary_by_type() {
                "pop_lo" "pop_hi" "count" "mean_us" "p10_us" "p50_us" "p90_us" "p99_us"
         printf "|--------|------|--------|------------|------------|------------|------------|------------|\n"
 
-        awk -F',' -v bucketwidth=$((popmax/10)) -v evtype="$evtype" '
+        awk -F',' -v bucketwidth=$(( popmax/10 > 0 ? popmax/10 : 1 )) -v evtype="$evtype" '
             NR == 1 { next }
             $2 == evtype {
                 pop = $4 + 0
@@ -494,7 +494,7 @@ function generate_gnuplot() {
     ' "$file")
 
     # Write the .dat file: bucket_mid  mean  p10  p90
-    awk -F',' -v bucketwidth=$((popmax/10)) '
+    awk -F',' -v bucketwidth=$(( popmax/10 > 0 ? popmax/10 : 1 )) '
         NR == 1 { next }
         {
             pop = $4 + 0
@@ -559,7 +559,7 @@ function usage() {
 Usage: poptest.sh [OPTIONS]
 
 Options:
-  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor"
+  -b BACKEND      Backend: "fc" (default), "qemu", "kata", "smolvm", "gvisor", "e2b", "space"
   -n N            Max processes (default: 100)
   -a RATE         Arrival rate λ_a, events/sec (default: 2.0)
   -d RATE         Departure rate λ_d, events/sec (default: 2.0)
@@ -627,6 +627,14 @@ case ${BACKEND} in
         ;;
     gvisor)
         . ${WORKDIR}/../gvisor/gvisor.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    e2b)
+        . ${WORKDIR}/../e2b/e2b.sh
+        . ${WORKDIR}/../nostore/nostore.sh
+        ;;
+    space)
+        . ${WORKDIR}/../space/space.sh
         . ${WORKDIR}/../nostore/nostore.sh
         ;;
     *)
